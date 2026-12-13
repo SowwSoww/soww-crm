@@ -1,0 +1,45 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { useSession } from './session';
+import Layout from './components/Layout';
+import Login from './pages/Login';
+import Invite from './pages/Invite';
+import Users from './pages/Users';
+import Account from './pages/Account';
+import Placeholder from './pages/Placeholder';
+
+// Разделы, которые появятся на следующих этапах
+const STAGE: Record<string, string> = {
+  sum: 'этап 4', plan: 'этап 4', orders: 'этап 4', stock: 'этап 4', promo: 'этап 5',
+  pay: 'этап 6', fin: 'этап 6', bank: 'этап 6', ref: 'этап 2', api: 'этап 2'
+};
+
+export default function App() {
+  const { me, meta, loading, level } = useSession();
+  if (loading) return <div className="center">Загрузка…</div>;
+
+  return (
+    <Routes>
+      <Route path="/invite/:token" element={<Invite />} />
+      {!me ? (
+        <Route path="*" element={<Login />} />
+      ) : (
+        <Route element={<Layout />}>
+          <Route path="/users" element={level('users') !== 'none' ? <Users /> : <Navigate to="/" replace />} />
+          <Route path="/account" element={<Account />} />
+          {meta?.modules.filter(m => m.id !== 'users').map(m => (
+            <Route key={m.id} path={`/${m.id}`}
+              element={level(m.id) !== 'none' ? <Placeholder title={m.name} stage={STAGE[m.id]} /> : <Navigate to="/" replace />} />
+          ))}
+          <Route path="*" element={<Home />} />
+        </Route>
+      )}
+    </Routes>
+  );
+}
+
+function Home() {
+  const { meta, level } = useSession();
+  const first = meta?.modules.find(m => level(m.id) !== 'none');
+  if (!first) return <div className="card"><h3>Пока нет доступа ни к одному разделу</h3><p className="mut">Попроси владельца открыть нужные разделы.</p></div>;
+  return <Navigate to={`/${first.id}`} replace />;
+}
