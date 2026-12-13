@@ -11,6 +11,8 @@ export default function Orders() {
   const [days, setDays] = useState(7);
   const [list, setList] = useState<Order[] | null>(null);
   const [err, setErr] = useState('');
+  const [names, setNames] = useState<Record<string, string>>({});
+  useEffect(() => { db.from('products').select('id, name').then(({ data }) => setNames(Object.fromEntries((data ?? []).map(p => [p.id, p.name])))); }, []);
 
   useEffect(() => {
     setList(null); setErr('');
@@ -39,12 +41,12 @@ export default function Orders() {
       {list && list.length > 0 && (
         <div className="tw">
           <table className="tbl">
-            <thead><tr><th>Дата</th><th>МП</th><th>Артикул</th><th>Склад</th><th className="num">Сумма</th><th>Статус</th></tr></thead>
+            <thead><tr><th>Дата</th><th>МП</th><th>Товар</th><th>Склад</th><th className="num">Сумма</th><th>Статус</th></tr></thead>
             <tbody>
               {list.map(o => (
                 <tr key={o.id} className={o.status === 'Отменен' ? 'off' : ''}>
                   <td>{new Date(o.created_at).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td>
-                  <td>{o.mp}</td><td>{o.product_id}</td><td>{o.warehouse}</td>
+                  <td>{o.mp}</td><td>{names[o.product_id ?? ''] ?? o.product_id}</td><td>{o.warehouse}</td>
                   <td className="num">{o.amount != null ? rub(Number(o.amount)) : ''}</td><td>{o.status}</td>
                 </tr>
               ))}

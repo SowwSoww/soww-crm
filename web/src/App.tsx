@@ -8,11 +8,15 @@ import Account from './pages/Account';
 import Placeholder from './pages/Placeholder';
 import Connections from './pages/Connections';
 import Orders from './pages/Orders';
+import Products from './pages/Products';
+import Summary from './pages/Summary';
+import PlanFact from './pages/PlanFact';
+import Stocks from './pages/Stocks';
 
 // Разделы, которые появятся на следующих этапах
 const STAGE: Record<string, string> = {
-  sum: 'этап 4', plan: 'этап 4', stock: 'этап 3', promo: 'этап 5',
-  pay: 'этап 6', fin: 'этап 6', bank: 'этап 6', ref: 'этап 3'
+  promo: 'этап 5',
+  pay: 'этап 6', fin: 'этап 6', bank: 'этап 6'
 };
 
 export default function App() {
@@ -31,7 +35,7 @@ export default function App() {
           {meta?.modules.filter(m => m.id !== 'users').map(m => (
             <Route key={m.id} path={`/${m.id}`}
               element={level(m.id) === 'none' ? <Navigate to="/" replace />
-                : m.id === 'api' ? <Connections /> : m.id === 'orders' ? <Orders />
+                : m.id === 'api' ? <Connections /> : m.id === 'orders' ? <Orders /> : m.id === 'ref' ? <Products /> : m.id === 'sum' ? <Summary /> : m.id === 'plan' ? <PlanFact /> : m.id === 'stock' ? <Stocks />
                 : <Placeholder title={m.name} stage={STAGE[m.id]} />} />
           ))}
           <Route path="*" element={<Home />} />

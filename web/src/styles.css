@@ -100,3 +100,49 @@ label input, label select { color: var(--ink); }
 .tbl td { padding: 8px 12px; border-top: 1px solid var(--line); white-space: nowrap; }
 .tbl .num { text-align: right; font-variant-numeric: tabular-nums; }
 .tbl tr.off td { color: var(--mut); text-decoration: line-through; }
+.pf { display: grid; gap: 12px; margin-bottom: 14px; }
+.chk { display: flex; gap: 8px; align-items: center; color: var(--ink); font-size: 15px; }
+.chk input { min-height: 0; width: 20px; height: 20px; }
+.tbl tr.dim td { color: var(--mut); }
+
+/* Сводка, План/факт, Остатки */
+.sec { margin: 22px 0 8px; }
+.b { font-weight: 800; }
+.neg { color: var(--warn); }
+.pos { color: var(--emd); }
+.warn { color: #c98a00; }
+.hero2 { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 12px; }
+@media (max-width: 700px) { .hero2 { grid-template-columns: 1fr; } }
+.hero-main { background: var(--em); color: #fff; border-radius: 20px; padding: 20px 22px; display: grid; gap: 4px; }
+.hero-main small { opacity: .85; }
+.hero-main b { font-size: clamp(30px, 5vw, 44px); line-height: 1.1; }
+.hero-main .note { color: #e6fff2; }
+.track { position: relative; height: 12px; background: #ffffff40; border-radius: 99px; margin-top: 12px; }
+.track i { position: absolute; inset: 0 auto 0 0; background: #fff; border-radius: 99px; }
+.track em { position: absolute; top: -5px; width: 3px; height: 22px; background: #ff4d4f; border-radius: 2px; }
+.hero-dark { background: #111; color: #fff; border-radius: 20px; padding: 20px; display: grid; align-content: center; }
+.hero-dark b { font-size: 46px; line-height: 1; }
+.hero-dark small { color: #9ab; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-top: 12px; }
+.tile { background: var(--card); border-radius: 14px; padding: 14px; display: grid; gap: 4px; }
+.tile small { color: var(--mut); font-size: 13px; }
+.tile b { font-size: 22px; }
+.tile.muted b { color: var(--mut); font-size: 16px; }
+.report { background: #0d0d0d; color: #eee; border-radius: 20px; padding: 18px; margin-top: 26px; max-width: 980px; overflow-x: auto; }
+.rep-head { display: flex; gap: 10px; align-items: baseline; margin-bottom: 10px; }
+.rep-head b { font-size: 22px; }
+.rep-head small, .rep-foot { color: #8a9; font-size: 12px; }
+.report table { width: 100%; border-collapse: collapse; font-size: 14px; white-space: nowrap; }
+.report th { text-align: left; color: #8a9; font-weight: 600; padding: 6px 10px; }
+.report td { padding: 8px 10px; border-top: 1px solid #222; }
+.report tr.tot td { background: #ffe14d; color: #111; font-weight: 800; }
+.report .up { color: #3fd49a; font-size: 12px; }
+.report .dn { color: #ff8a80; font-size: 12px; }
+.report tr.tot .up, .report tr.tot .dn { color: #333; }
+.plan-card { display: grid; gap: 10px; margin-bottom: 14px; }
+.plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.plan-grid small { font-size: 12px; }
+.tw.tall { max-height: 75vh; }
+.tbl tr.now td { background: #00a86b14; }
+.tbl tr.click { cursor: pointer; }
+.tbl tr.sub td { color: var(--mut); font-size: 13px; padding-left: 28px; }
