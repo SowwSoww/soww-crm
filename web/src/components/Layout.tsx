@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useSession } from '../session';
-import { db } from '../db';
+import { db, msg, syncFn } from '../db';
 
 const fmtTime = (iso: string | null) => {
   if (!iso) return null;
@@ -12,12 +12,22 @@ const fmtTime = (iso: string | null) => {
 export default function Layout() {
   const { me, meta, level, logout } = useSession();
   const [sync, setSync] = useState<{ lastSync: string | null }>({ lastSync: null });
+  const [busy, setBusy] = useState(false);
+  const [syncMsg, setSyncMsg] = useState('');
 
-  useEffect(() => {
-    db.from('sync_log').select('finished_at').not('finished_at', 'is', null).is('error', null)
-      .order('finished_at', { ascending: false }).limit(1)
-      .then(({ data }) => setSync({ lastSync: data?.[0]?.finished_at ?? null }));
-  }, []);
+  const loadSync = () => db.from('sync_log').select('finished_at').not('finished_at', 'is', null).is('error', null)
+    .order('finished_at', { ascending: false }).limit(1)
+    .then(({ data }) => setSync({ lastSync: data?.[0]?.finished_at ?? null }));
+  useEffect(() => { loadSync(); }, []);
+
+  const refresh = async () => {
+    setBusy(true); setSyncMsg('');
+    try {
+      const r = await syncFn<{ rows: number }>({ action: 'sync' });
+      setSyncMsg(`Готово, строк ${r.rows}. Обнови раздел.`);
+      loadSync();
+    } catch (e) { setSyncMsg(msg(e)); } finally { setBusy(false); }
+  };
 
   const visible = meta?.modules.filter(m => level(m.id) !== 'none') ?? [];
   let group = '';
@@ -38,7 +48,8 @@ export default function Layout() {
         })}
         <div className="sync">
           <small>{sync.lastSync ? `Данные на ${fmtTime(sync.lastSync)}` : 'Данные еще не загружались'}</small>
-          <button disabled title="Загрузчики WB и Ozon появятся на этапе 3">↻ Обновить данные</button>
+          <button disabled={busy} onClick={refresh}>{busy ? 'Обновляю…' : '↻ Обновить данные'}</button>
+          {syncMsg && <small>{syncMsg}</small>}
           <small>Сами обновляются раз в день ночью</small>
         </div>
         <div className="me">

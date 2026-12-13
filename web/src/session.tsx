@@ -32,6 +32,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       db.from('flags').select('id, name').order('sort'),
       db.from('role_presets').select('role, name').order('sort')
     ]);
+    if (p.error) {
+      // База не отдала профиль: показываем причину, а не молча выходим
+      sessionStorage.setItem('crm_notice', 'Не удалось загрузить профиль: ' + p.error.message);
+      await db.auth.signOut(); setMe(null); setLoading(false); return;
+    }
     const profile = p.data as Profile | null;
     if (!profile || !profile.is_active) {
       await db.auth.signOut();

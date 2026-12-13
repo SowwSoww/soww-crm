@@ -28,8 +28,11 @@ export function msg(e: unknown): string {
 }
 
 // Вызов функции приглашений с понятной ошибкой
-export async function invites<T>(body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await db.functions.invoke('crm-invites', { body });
+export const invites = <T,>(body: Record<string, unknown>) => callFn<T>('crm-invites', body);
+export const syncFn = <T,>(body: Record<string, unknown>) => callFn<T>('crm-sync', body);
+
+async function callFn<T>(name: string, body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await db.functions.invoke(name, { body });
   if (error) {
     let text = error.message;
     const ctx = (error as { context?: Response }).context;
