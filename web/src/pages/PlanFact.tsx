@@ -92,12 +92,12 @@ export default function PlanFact() {
 
         <div className="tw tall"><table className="tbl big">
           <thead>
-            <tr className="grp-row"><th></th><th colSpan={6}>Заказы</th><th colSpan={3}>Выкупы</th><th colSpan={6}>Воронка</th><th colSpan={4}>Реклама</th><th>Цена</th></tr>
+            <tr className="grp-row"><th></th><th colSpan={6}>Заказы</th><th colSpan={3}>Выкупы</th><th colSpan={4}>Воронка карточки</th><th colSpan={6}>Реклама</th><th>Цена</th></tr>
             <tr><th>{view === 'day' ? 'День' : 'Неделя'}</th>
               <th className="num">План</th><th className="num">Факт</th><th className="num">Шт</th><th className="num">% плана</th><th className="num">С начала мес.</th><th className="num">Откл.</th>
               <th className="num">Шт</th><th className="num">₽</th><th className="num">% выкупа</th>
-              <th className="num">Показы</th><th className="num">Переходы</th><th className="num">CTR</th><th className="num">Корзины</th><th className="num">В корзину</th><th className="num">В заказ</th>
-              <th className="num">Расход</th><th className="num">ДРР</th><th className="num">Стоим. заказа</th><th className="num">CTR рекл.</th>
+              <th className="num">Переходы</th><th className="num">Корзины</th><th className="num">В корзину</th><th className="num">В заказ</th>
+              <th className="num">Показы</th><th className="num">Клики</th><th className="num">CTR</th><th className="num">Расход</th><th className="num">ДРР</th><th className="num">Стоим. заказа</th>
               <th className="num">СПП</th></tr>
           </thead>
           <tbody>
@@ -118,17 +118,18 @@ export default function PlanFact() {
                   <td className="num">{e(rub(cumF))}</td>
                   <td className={'num ' + (!future && cumP ? (cumF < cumP ? 'neg' : 'pos') : '')}>{!future && cumP ? rub(cumF - cumP) : ''}</td>
                   <td className="num">{e(fn.buyouts ? int(fn.buyouts) : '—')}</td><td className="num">{e(fn.buyouts_sum ? rub(fn.buyouts_sum) : '—')}</td><td className="num">{e(pctOr(fn.buyoutRate))}</td>
-                  <td className="num">{e(fn.views ? int(fn.views) : '—')}</td><td className="num">{e(fn.clicks ? int(fn.clicks) : '—')}</td><td className="num">{e(pctOr(fn.ctr, 1))}</td>
+                  <td className="num">{e(fn.clicks ? int(fn.clicks) : '—')}</td>
                   <td className="num">{e(fn.carts ? int(fn.carts) : '—')}</td><td className="num">{e(pctOr(fn.toCart, 1))}</td><td className="num">{e(pctOr(fn.toOrder, 1))}</td>
+                  <td className="num">{e(fn.ad_views ? int(fn.ad_views) : '—')}</td><td className="num">{e(fn.ad_clicks ? int(fn.ad_clicks) : '—')}</td><td className="num">{e(pctOr(fn.adCtr, 1))}</td>
                   <td className="num">{e(fn.ad_spend ? rub(fn.ad_spend) : '—')}</td><td className="num">{e(f && fn.ad_spend ? pctOr(fn.ad_spend / f, 1) : '—')}</td>
-                  <td className="num">{e(t.qty && fn.ad_spend ? rub(fn.ad_spend / t.qty) : '—')}</td><td className="num">{e(pctOr(fn.adCtr, 1))}</td>
+                  <td className="num">{e(t.qty && fn.ad_spend ? rub(fn.ad_spend / t.qty) : '—')}</td>
                   <td className="num">{e(pctOr(fn.spp))}</td>
                 </tr>
               );
             })}
           </tbody>
         </table></div>
-        <p className="note">План показан для всех маркетплейсов вместе, при фильтре WB или Ozon его нет. CTR карточки есть только у Ozon, WB не отдает органические показы. Воронка WB приходит за последние 7 дней и копится каждую ночь. Реклама пока только WB, Ozon реклама добавится следующей.</p>
+        <p className="note">План показан для всех маркетплейсов вместе, при фильтре WB или Ozon его нет. Воронка карточки есть только у WB, приходит за последние 7 дней и копится каждую ночь. % выкупа за последние дни неполный, покупатели еще забирают заказы. Реклама WB и Ozon: показы, клики и CTR по рекламным кампаниям.</p>
       </>)}
     </>
   );

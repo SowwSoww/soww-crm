@@ -86,7 +86,7 @@ export default function Summary() {
         <div className="tile"><small>СПП, WB</small><b>{pctOr(fm.spp)}</b></div>
         <div className="tile"><small>ДРР МП</small><b>{m.amount && fm.ad_spend ? pctOr(fm.ad_spend / m.amount, 1) : '—'}</b></div>
         <div className="tile"><small>Стоимость заказа МП</small><b>{m.qty && fm.ad_spend ? rub(fm.ad_spend / m.qty) : '—'}</b></div>
-        <div className="tile"><small>CTR карточки, Ozon</small><b>{pctOr(fm.ctr, 1)}</b></div>
+        <div className="tile"><small>CTR рекламы</small><b>{pctOr(fm.adCtr, 1)}</b></div>
         <div className="tile"><small>Конверсия в заказ</small><b>{pctOr(fm.toOrder, 1)}</b></div>
         <div className="tile"><small>% выкупа</small><b>{pctOr(fm.buyoutRate)}</b></div>
       </div>
@@ -133,12 +133,12 @@ export default function Summary() {
                 <td>{rub(y.amount)} <span className={y.amount < b.amount ? 'dn' : 'up'}>{b.amount ? sign(delta(y.amount, b.amount)) : ''}</span></td>
                 <td>{rub(y.qty ? y.amount / y.qty : 0)}</td>
                 <td>{fn.ad_spend ? rub(fn.ad_spend) : '—'}</td><td>{y.amount && fn.ad_spend ? pctOr(fn.ad_spend / y.amount, 1) : '—'}</td>
-                <td>{pctOr(fn.spp)}</td><td>{pctOr(fn.adCtr ?? fn.ctr, 1)}</td>
+                <td>{pctOr(fn.spp)}</td><td>{pctOr(fn.adCtr, 1)}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        <small className="rep-foot">CTR по рекламе, СПП только WB. Реклама Ozon добавится следующим этапом</small>
+        <small className="rep-foot">CTR по рекламе WB и Ozon, СПП только WB</small>
       </div>
     </>
   );
