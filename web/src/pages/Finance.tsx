@@ -21,6 +21,7 @@ export default function Finance() {
   const [auto, setAuto] = useState<Record<string, number>>({});
   const [closed, setClosed] = useState<Record<string, boolean>>({});
   const [edit, setEdit] = useState<{ r: string; id: number; m: string; v: string } | null>(null);
+  const [plMode, setPlMode] = useState<'pl' | 'pl_plan' | 'diff'>('pl');
   const [err, setErr] = useState('');
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}-01`);
 
@@ -34,12 +35,17 @@ export default function Finance() {
     setItems((it.data ?? []) as Item[]);
     setManual(Object.fromEntries((ov.data ?? []).map(r => [r.report + '|' + key(r.ledger_id, r.month), Number(r.value)])));
     const a: Record<string, number> = {};
-    for (const r of (au.data ?? []) as { ledger_id: number; month: string; amount: number }[]) a[key(r.ledger_id, r.month)] = (a[key(r.ledger_id, r.month)] ?? 0) + Math.abs(Number(r.amount));
+    for (const r of (au.data ?? []) as { ledger_id: number; month: string; amount: number }[]) a[key(r.ledger_id, r.month)] = (a[key(r.ledger_id, r.month)] ?? 0) + Number(r.amount);
     setAuto(a);
   }, [year]);
   useEffect(() => { load().catch(e => setErr(msg(e))); }, [load]);
 
-  const val = (r: string, id: number, m: string) => manual[r + '|' + key(id, m)] ?? auto[key(id, m)] ?? 0;
+  // Доходы со знаком плюс, расходы со знаком минус. План берется только из ручного ввода.
+  const val = (r: string, id: number, m: string): number => {
+    if (r === 'diff') return val('pl', id, m) - val('pl_plan', id, m);
+    if (r === 'pl_plan') return manual[r + '|' + key(id, m)] ?? 0;
+    return manual[r + '|' + key(id, m)] ?? auto[key(id, m)] ?? 0;
+  };
   const isManual = (r: string, id: number, m: string) => manual[r + '|' + key(id, m)] !== undefined;
 
   const saveCell = async () => {
@@ -66,17 +72,24 @@ export default function Finance() {
     <>
       <div className="head">
         <h2>P&L · ДДС · Баланс</h2>
-        <select value={year} onChange={e => setYear(Number(e.target.value))} aria-label="Год">{[year - 1, year, year + 1].map(y => <option key={y}>{y}</option>)}</select>
+        <div className="row">
+          <div className="seg">{([['pl', 'Факт'], ['pl_plan', 'План'], ['diff', 'Факт − план']] as const).map(([v, t]) => <button key={v} aria-pressed={plMode === v} onClick={() => setPlMode(v)}>{t}</button>)}</div>
+          <select value={year} onChange={e => setYear(Number(e.target.value))} aria-label="Год">{[year - 1, year, year + 1].map(y => <option key={y}>{y}</option>)}</select>
+        </div>
       </div>
       {err && <p className="err">{err}</p>}
-      <p className="note">Желтые ячейки введены вручную, остальные посчитаны сами: ДДС из выписки банка, блогеры из раздела Реклама и блогеры. Чтобы изменить цифру, нажми на ячейку. Пустое значение вернет автоматический расчет.</p>
-      {REPORTS.map(rep => {
-        const its = items.filter(i => i.report === rep.id);
+      <p className="note">Доходы со знаком плюс, расходы со знаком минус. Желтые ячейки введены вручную, остальные посчитаны сами: ДДС из выписки банка, блогеры из раздела Реклама и блогеры. Чтобы изменить цифру, нажми на ячейку. Пустое значение вернет автоматический расчет. Переключатель Факт / План / Факт − план меняет только P&L.</p>
+      {REPORTS.map(rep0 => {
+        const rid = rep0.id === 'pl' ? plMode : rep0.id;
+        const rep = { ...rep0, id: rid, title: rep0.id === 'pl' ? (plMode === 'pl' ? 'P&L, факт' : plMode === 'pl_plan' ? 'P&L, план' : 'P&L, факт минус план') : rep0.title };
+        const its = items.filter(i => i.report === rep0.id);
         const groups = [...new Set(its.map(i => i.grp))];
-        const grpSum = (g: string, m: string) => its.filter(i => i.grp === g).reduce((a, i) => a + Math.abs(val(rep.id, i.id, m)), 0);
-        // Первая группа идет в плюс, остальные вычитаются
-        const tot = (m: string) => groups.reduce((a, g, gi) => a + (gi === 0 ? 1 : -1) * grpSum(g, m), 0);
-        const yearVal = (f: (m: string) => number) => (rep.id === 'bal' ? f(months.filter(m => m <= mskToday()).at(-1) ?? months[0]) : months.reduce((a, m) => a + f(m), 0));
+        const grpSum = (g: string, m: string) => its.filter(i => i.grp === g).reduce((a, i) => a + val(rep.id, i.id, m), 0);
+        const isBal = rep0.id === 'bal';
+        const side = (p: string) => (m: string) => groups.filter(g => g.startsWith(p)).reduce((a, g) => a + grpSum(g, m), 0);
+        const tot = (m: string) => (isBal ? side('А')(m) - side('П')(m) : groups.reduce((a, g) => a + grpSum(g, m), 0));
+        const yearVal = (f: (m: string) => number) => (isBal ? f(months.filter(m => m <= mskToday()).at(-1) ?? months[0]) : months.reduce((a, m) => a + f(m), 0));
+        const editable = canEdit && rep.id !== 'diff';
         return (
           <section key={rep.id} className="fin">
             <h3>{rep.title}</h3>
@@ -87,7 +100,7 @@ export default function Finance() {
                   const ck = rep.id + g;
                   return [
                     <tr key={ck} className="grp-line" onClick={() => setClosed(c => ({ ...c, [ck]: !c[ck] }))}>
-                      <td>{closed[ck] ? '▸' : '▾'} {g}</td>{months.map(m => <td key={m} className="num">{rub(grpSum(g, m))}</td>)}<td className="num b">{rub(yearVal(m => grpSum(g, m)))}</td>
+                      <td>{closed[ck] ? '▸' : '▾'} {g.replace(/^[АП] · /, '')}</td>{months.map(m => <td key={m} className="num">{rub(grpSum(g, m))}</td>)}<td className="num b">{rub(yearVal(m => grpSum(g, m)))}</td>
                     </tr>,
                     ...(closed[ck] ? [] : its.filter(i => i.grp === g).map(i => (
                       <tr key={i.id}>
@@ -95,19 +108,22 @@ export default function Finance() {
                         {months.map(m => {
                           const ed = edit && edit.r === rep.id && edit.id === i.id && edit.m === m;
                           return (
-                            <td key={m} className={'num cell' + (isManual(rep.id, i.id, m) ? ' man' : '')} onClick={() => canEdit && !ed && setEdit({ r: rep.id, id: i.id, m, v: isManual(rep.id, i.id, m) ? String(val(rep.id, i.id, m)) : '' })}>
+                            <td key={m} className={'num cell' + (isManual(rep.id, i.id, m) ? ' man' : '')} onClick={() => editable && !ed && setEdit({ r: rep.id, id: i.id, m, v: isManual(rep.id, i.id, m) ? String(val(rep.id, i.id, m)) : '' })}>
                               {ed ? <input autoFocus value={edit.v} onChange={e => setEdit({ ...edit, v: e.target.value })} onBlur={saveCell} onKeyDown={e => { if (e.key === 'Enter') saveCell(); if (e.key === 'Escape') setEdit(null); }} />
-                                : val(rep.id, i.id, m) ? rub(Math.abs(val(rep.id, i.id, m))) : ''}
+                                : val(rep.id, i.id, m) ? rub(val(rep.id, i.id, m)) : ''}
                             </td>
                           );
                         })}
-                        <td className="num">{rub(yearVal(m => Math.abs(val(rep.id, i.id, m))))}</td>
+                        <td className="num">{rub(yearVal(m => val(rep.id, i.id, m)))}</td>
                       </tr>
                     ))),
-                    ...(!closed[ck] && canAdd ? [<tr key={ck + '+'}><td colSpan={14}><button className="link" onClick={() => addItem(rep.id, g)}>+ статья</button></td></tr>] : [])
+                    ...(!closed[ck] && canAdd && rep.id !== 'diff' ? [<tr key={ck + '+'}><td colSpan={14}><button className="link" onClick={() => addItem(rep0.id, g)}>+ статья</button></td></tr>] : [])
                   ];
                 })}
-                <tr className="tot-line"><td>{rep.total}</td>{months.map(m => <td key={m} className={'num ' + (tot(m) < 0 ? 'neg' : '')}>{rub(tot(m))}</td>)}<td className="num">{rub(yearVal(tot))}</td></tr>
+                {isBal && [['Итого активы', side('А')], ['Итого пассивы', side('П')]].map(([t, f]) => (
+                  <tr key={t as string} className="grp-line"><td>{t as string}</td>{months.map(m => <td key={m} className="num">{rub((f as (m: string) => number)(m))}</td>)}<td className="num">{rub(yearVal(f as (m: string) => number))}</td></tr>
+                ))}
+                <tr className="tot-line"><td>{isBal ? 'Проверка: активы − пассивы' : rep.total}</td>{months.map(m => <td key={m} className={'num ' + (tot(m) < 0 ? 'neg' : '')}>{rub(tot(m))}</td>)}<td className="num">{rub(yearVal(tot))}</td></tr>
               </tbody>
             </table></div>
           </section>

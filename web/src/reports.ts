@@ -28,11 +28,32 @@ export async function loadProducts(): Promise<Product[]> {
   if (error) throw error;
   return (data ?? []) as Product[];
 }
+// План продаж. Два вида строк: по дням (дата, товар, МП) и общий на месяц (первое число месяца, mp = '*').
+export interface PlanRow { date: string; product_id: string; mp: string; amount: number }
+export async function loadPlanRows(month: string): Promise<PlanRow[]> {
+  const end = addDays(addMonths(month, 1), -1);
+  const { data, error } = await db.from('sales_plan').select('date, product_id, mp, amount').gte('date', month).lte('date', end).limit(5000);
+  if (error) throw error;
+  return ((data ?? []) as PlanRow[]).map(r => ({ ...r, amount: Number(r.amount) }));
+}
 // План на месяц по товарам: { collagen: 500000, ... }
 export async function loadPlan(month: string): Promise<Record<string, number>> {
-  const { data, error } = await db.from('sales_plan').select('product_id, amount').eq('date', month).eq('mp', '*');
-  if (error) throw error;
-  return Object.fromEntries((data ?? []).map(r => [r.product_id, Number(r.amount)]));
+  const out: Record<string, number> = {};
+  for (const r of await loadPlanRows(month)) out[r.product_id] = (out[r.product_id] ?? 0) + r.amount;
+  return out;
+}
+// План за отрезок дней: дневные строки как есть, общий месячный план равномерно по дням
+export function planIn(rows: PlanRow[], from: string, to: string, f: (r: PlanRow) => boolean = () => true) {
+  let sum = 0;
+  for (const r of rows.filter(f)) {
+    if (r.mp === '*') {
+      const dim = daysInMonth(r.date);
+      const a = from > r.date ? from : r.date; const lastDay = addDays(addMonths(r.date, 1), -1); const b = to < lastDay ? to : lastDay;
+      const n = Math.round((new Date(b).getTime() - new Date(a).getTime()) / 86400_000) + 1;
+      if (n > 0) sum += r.amount / dim * n;
+    } else if (r.date >= from && r.date <= to) sum += r.amount;
+  }
+  return sum;
 }
 export const total = (rows: Sale[], f: (r: Sale) => boolean = () => true) =>
   rows.filter(f).reduce((a, r) => ({ qty: a.qty + r.qty, amount: a.amount + r.amount, cancelled: a.cancelled + r.cancelled }), { qty: 0, amount: 0, cancelled: 0 });

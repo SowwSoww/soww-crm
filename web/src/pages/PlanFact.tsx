@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { db, msg } from '../db';
 import { useSession } from '../session';
-import { addDays, addMonths, daysInMonth, fnTotal, int, loadFunnel, loadPlan, loadProducts, loadSales, monthName, monthStart, mskToday, pct, pctOr, rub, total, type Fn, type Product, type Sale } from '../reports';
+import { addDays, addMonths, daysInMonth, fnTotal, int, loadFunnel, loadPlanRows, loadProducts, planIn, type PlanRow, loadSales, monthName, monthStart, mskToday, pct, pctOr, rub, total, type Fn, type Product, type Sale } from '../reports';
 
 export default function PlanFact() {
   const { level } = useSession();
@@ -13,7 +13,7 @@ export default function PlanFact() {
   const [funnel, setFunnel] = useState<Fn[]>([]);
   const [mpF, setMpF] = useState<'all' | 'WB' | 'Ozon'>('all');
   const [prodF, setProdF] = useState('all');
-  const [plan, setPlan] = useState<Record<string, number>>({});
+  const [planRows, setPlanRows] = useState<PlanRow[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [err, setErr] = useState('');
@@ -22,8 +22,8 @@ export default function PlanFact() {
   useEffect(() => {
     setSales(null);
     const end = addDays(addMonths(month, 1), -1);
-    Promise.all([loadSales(month, end), loadPlan(month), loadProducts(), loadFunnel(month, end)])
-      .then(([s, p, pr, fn]) => { setSales(s); setPlan(p); setProducts(pr); setFunnel(fn); setDraft({}); })
+    Promise.all([loadSales(month, end), loadPlanRows(month), loadProducts(), loadFunnel(month, end)])
+      .then(([s, p, pr, fn]) => { setSales(s); setPlanRows(p); setProducts(pr); setFunnel(fn); setDraft({}); })
       .catch(e => setErr(msg(e)));
   }, [month]);
 
@@ -36,13 +36,16 @@ export default function PlanFact() {
       ? await db.from('sales_plan').upsert({ date: month, product_id: id, mp: '*', amount: v })
       : await db.from('sales_plan').delete().eq('date', month).eq('product_id', id).eq('mp', '*');
     if (error) return setErr(msg(error));
-    setPlan(p => ({ ...p, [id]: v }));
+    setPlanRows(rs => [...rs.filter(r => !(r.product_id === id && r.mp === '*')), ...(v ? [{ date: month, product_id: id, mp: '*', amount: v }] : [])]);
     setDraft(d => { const n = { ...d }; delete n[id]; return n; });
     setSaved('План сохранен');
     setTimeout(() => setSaved(''), 2000);
   };
 
   const dim = daysInMonth(month);
+  const plan: Record<string, number> = {};
+  for (const r of planRows) plan[r.product_id] = (plan[r.product_id] ?? 0) + r.amount;
+  const daily = new Set(planRows.filter(r => r.mp !== '*').map(r => r.product_id)); // у этих товаров план по дням из таблицы
   const planM = Object.values(plan).reduce((a, b) => a + b, 0);
   const days = Array.from({ length: dim }, (_, i) => addDays(month, i));
 
@@ -80,14 +83,14 @@ export default function PlanFact() {
               const f = total(sales, r => r.product_id === p.id).amount;
               return (
                 <label key={p.id}>{p.name}
-                  <input inputMode="decimal" disabled={!editable} value={draft[p.id] ?? (plan[p.id] ? String(plan[p.id]) : '')} placeholder="0"
+                  <input inputMode="decimal" disabled={!editable || daily.has(p.id)} title={daily.has(p.id) ? 'План загружен по дням' : ''} value={draft[p.id] ?? (plan[p.id] ? String(Math.round(plan[p.id])) : '')} placeholder="0"
                     onChange={e => setDraft(d => ({ ...d, [p.id]: e.target.value }))} onBlur={() => savePlan(p.id)} onKeyDown={e => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
                   <small>факт {rub(f)}{plan[p.id] ? `, ${pct(f / plan[p.id])}` : ''}</small>
                 </label>
               );
             })}
           </div>
-          <p className="note">Итого план {rub(planM)}. План на день считается равномерно, {rub(planM / dim)} в день.</p>
+          <p className="note">Итого план {rub(planM)}. {daily.size ? 'План загружен по дням, товарам и маркетплейсам, поэтому фильтр WB или Ozon показывает свой план. Товары с планом по дням здесь не редактируются.' : `План на день считается равномерно, ${rub(planM / dim)} в день.`}</p>
         </div>
 
         <div className="tw tall"><table className="tbl big">
@@ -102,11 +105,11 @@ export default function PlanFact() {
           </thead>
           <tbody>
             {lines.map(l => {
-              const n = Math.round((new Date(l.to).getTime() - new Date(l.from).getTime()) / 86400_000) + 1;
               const okS = (r: Sale) => r.d >= l.from && r.d <= l.to && (mpF === 'all' || r.mp === mpF) && (prodF === 'all' || r.product_id === prodF);
               const okF = (r: Fn) => r.d >= l.from && r.d <= l.to && (mpF === 'all' || r.mp === mpF) && (prodF === 'all' || r.product_id === prodF);
               const t = total(sales, okS); const fn = fnTotal(funnel, okF);
-              const f = t.amount; const p = (prodF === 'all' ? planM : plan[prodF] ?? 0) / dim * n * (mpF === 'all' ? 1 : 0);
+              const f = t.amount;
+              const p = planIn(planRows, l.from, l.to, r => (prodF === 'all' || r.product_id === prodF) && (mpF === 'all' || r.mp === mpF));
               const future = l.from > today;
               cumF += f; cumP += p;
               const e = (v: string) => (future ? '' : v);
@@ -129,7 +132,7 @@ export default function PlanFact() {
             })}
           </tbody>
         </table></div>
-        <p className="note">План показан для всех маркетплейсов вместе, при фильтре WB или Ozon его нет. Воронка карточки есть только у WB, приходит за последние 7 дней и копится каждую ночь. % выкупа за последние дни неполный, покупатели еще забирают заказы. Реклама WB и Ozon: показы, клики и CTR по рекламным кампаниям.</p>
+        <p className="note">Воронка карточки есть только у WB, приходит за последние 7 дней и копится каждую ночь. % выкупа за последние дни неполный, покупатели еще забирают заказы. Реклама WB и Ozon: показы, клики и CTR по рекламным кампаниям.</p>
       </>)}
     </>
   );

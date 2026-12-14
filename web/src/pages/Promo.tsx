@@ -3,9 +3,9 @@ import { db, msg } from '../db';
 import { useSession } from '../session';
 import { addMonths, int, monthName, monthStart, mskToday, rub } from '../reports';
 
-interface Post { id: number; date: string; blogger: string; platform: string | null; product_id: string | null; status: 'plan' | 'fact'; fee: number; gift_qty: number; delivery: number; subscribers: number | null; views: number | null; reach: number | null; clicks: number | null; carts: number | null; orders: number | null; buyouts: number | null; revenue: number | null }
+interface Post { id: number; date: string; blogger: string; platform: string | null; product_id: string | null; status: 'plan' | 'fact'; fee: number; gift_qty: number; gift_rub: number | null; delivery: number; subscribers: number | null; views: number | null; reach: number | null; clicks: number | null; carts: number | null; orders: number | null; buyouts: number | null; revenue: number | null }
 interface Prod { id: string; name: string; cost: number }
-const NUMS: [keyof Post, string][] = [['fee', 'Гонорар, ₽'], ['gift_qty', 'Товар блогеру, шт'], ['delivery', 'Доставка, ₽'], ['subscribers', 'Подписчики'], ['views', 'Просмотры'], ['reach', 'Охват'], ['clicks', 'Переходы'], ['carts', 'Корзины'], ['orders', 'Заказы'], ['buyouts', 'Выкупы'], ['revenue', 'Выручка, ₽']];
+const NUMS: [keyof Post, string][] = [['fee', 'Гонорар, ₽'], ['gift_qty', 'Товар блогеру, шт'], ['gift_rub', 'Товар блогеру, ₽'], ['delivery', 'Доставка, ₽'], ['subscribers', 'Подписчики'], ['views', 'Просмотры'], ['reach', 'Охват'], ['clicks', 'Переходы'], ['carts', 'Корзины'], ['orders', 'Заказы'], ['buyouts', 'Выкупы'], ['revenue', 'Выручка, ₽']];
 const empty = (date: string): Partial<Post> => ({ date, blogger: '', platform: '', product_id: '', status: 'plan', fee: 0, gift_qty: 0, delivery: 0 });
 
 export default function Promo() {
@@ -27,7 +27,9 @@ export default function Promo() {
   }, [month]);
   useEffect(() => { load().catch(e => setErr(msg(e))); }, [load]);
 
-  const cost = (p: Partial<Post>) => Number(p.fee ?? 0) + Number(p.delivery ?? 0) + Number(p.gift_qty ?? 0) * (prods.find(x => x.id === p.product_id)?.cost ?? 0);
+  // Товар блогеру: сумма в рублях, если указана, иначе штуки по себестоимости
+  const cost = (p: Partial<Post>) => Number(p.fee ?? 0) + Number(p.delivery ?? 0) +
+    (p.gift_rub != null && String(p.gift_rub) !== '' ? Number(p.gift_rub) : Number(p.gift_qty ?? 0) * (prods.find(x => x.id === p.product_id)?.cost ?? 0));
   const fact = posts.filter(p => p.status === 'fact');
   const sum = (k: keyof Post) => fact.reduce((a, p) => a + Number(p[k] ?? 0), 0);
   const spent = fact.reduce((a, p) => a + cost(p), 0);
@@ -85,7 +87,7 @@ export default function Promo() {
             <label>Статус<select value={form.status} onChange={e => setForm(f => ({ ...f, status: e.target.value as 'plan' }))}><option value="plan">План</option><option value="fact">Вышла</option></select></label>
             {NUMS.map(([k, l]) => <label key={k}>{l}<input inputMode="decimal" value={form[k] == null ? '' : String(form[k])} onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))} /></label>)}
           </div>
-          <p className="note">Затраты {rub(cost(form))}: гонорар, плюс товар по себестоимости, плюс доставка.</p>
+          <p className="note">Затраты {rub(cost(form))}: гонорар, плюс товар (сумма в рублях или штуки по себестоимости), плюс доставка.</p>
           <div className="row"><button className="cta">Сохранить</button><button type="button" onClick={() => setForm(null)}>Отмена</button>{form.id && <button type="button" className="link" onClick={remove}>Удалить</button>}</div>
         </form>
       )}
