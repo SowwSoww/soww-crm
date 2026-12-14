@@ -48,15 +48,12 @@ export default function Summary() {
   ];
 
   const fm = fnTotal(funnel, r => r.d >= month && r.d <= today);
-  // Отчет за вчера
-  const dayBefore = addDays(yest, -1);
-  const yRows = [['WB', 'WB'], ['Ozon', 'Ozon'], ['Итого', '']].map(([t, mp]) => {
-    const y = total(sales, r => r.d === yest && (!mp || r.mp === mp));
-    const b = total(sales, r => r.d === dayBefore && (!mp || r.mp === mp));
-    return { t, y, b, fn: fnTotal(funnel, r => r.d === yest && (!mp || r.mp === mp)) };
-  });
-  const yAll = yRows[2].y;
-
+  // Отчеты: за вчера, а в понедельник за пятницу, субботу, воскресенье и общий за выходные
+  const isMonday = new Date(today + 'T00:00:00Z').getUTCDay() === 1;
+  const reports = isMonday
+    ? [{ from: addDays(today, -3), to: addDays(today, -1), title: 'пятница – воскресенье' },
+       { from: yest, to: yest, title: '' }, { from: addDays(today, -2), to: addDays(today, -2), title: '' }, { from: addDays(today, -3), to: addDays(today, -3), title: '' }]
+    : [{ from: yest, to: yest, title: '' }];
   return (
     <>
       <div className="head"><h2>Сводка</h2><span className="mut">{monthName(month)}, данные по {new Date(today).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</span></div>
@@ -120,26 +117,44 @@ export default function Summary() {
       </table></div>
       <p className="note">Прошлый месяц взят за те же дни, с 1 по {prevTo.slice(8, 10)} число.</p>
 
-      <div className="report">
-        <div className="rep-head"><b>SOWW · {new Date(yest).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' })}</b><small>заказы за вчера</small></div>
-        <table>
-          <thead><tr><th></th><th>Заказы</th><th>Доля</th><th>Сумма</th><th>Ср. чек</th><th>Реклама</th><th>ДРР</th><th>СПП</th><th>CTR</th></tr></thead>
-          <tbody>
-            {yRows.map(({ t, y, b, fn }) => (
-              <tr key={t} className={t === 'Итого' ? 'tot' : ''}>
-                <td>{t}</td>
-                <td>{int(y.qty)} <span className={y.qty < b.qty ? 'dn' : 'up'}>{b.qty ? sign(delta(y.qty, b.qty)) : ''}</span></td>
-                <td>{yAll.amount ? pct(y.amount / yAll.amount) : '—'}</td>
-                <td>{rub(y.amount)} <span className={y.amount < b.amount ? 'dn' : 'up'}>{b.amount ? sign(delta(y.amount, b.amount)) : ''}</span></td>
-                <td>{rub(y.qty ? y.amount / y.qty : 0)}</td>
-                <td>{fn.ad_spend ? rub(fn.ad_spend) : '—'}</td><td>{y.amount && fn.ad_spend ? pctOr(fn.ad_spend / y.amount, 1) : '—'}</td>
-                <td>{pctOr(fn.spp)}</td><td>{pctOr(fn.adCtr, 1)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <small className="rep-foot">CTR по рекламе WB и Ozon, СПП только WB</small>
-      </div>
+      {reports.map(rp => <ReportCard key={rp.from + rp.to} {...rp} sales={sales} funnel={funnel} />)}
     </>
+  );
+}
+
+// Темная карточка отчета для скриншота. Сравнение с таким же периодом прямо перед ним.
+function ReportCard({ from, to, title, sales, funnel }: { from: string; to: string; title: string; sales: Sale[]; funnel: Fn[] }) {
+  const n = Math.round((new Date(to).getTime() - new Date(from).getTime()) / 86400_000) + 1;
+  // Один день сравниваем с предыдущим днем, выходные с прошлыми выходными
+  const pFrom = n > 1 ? addDays(from, -7) : addDays(from, -1); const pTo = n > 1 ? addDays(to, -7) : addDays(from, -1);
+  const fmt = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+  const wd = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('ru-RU', { weekday: 'long', timeZone: 'UTC' });
+  const rows = [['WB', 'WB'], ['Ozon', 'Ozon'], ['Итого', '']].map(([t, mp]) => ({
+    t,
+    y: total(sales, r => r.d >= from && r.d <= to && (!mp || r.mp === mp)),
+    b: total(sales, r => r.d >= pFrom && r.d <= pTo && (!mp || r.mp === mp)),
+    fn: fnTotal(funnel, r => r.d >= from && r.d <= to && (!mp || r.mp === mp))
+  }));
+  const all = rows[2].y;
+  return (
+    <div className="report">
+      <div className="rep-head"><b>SOWW · {n > 1 ? `${fmt(from)}–${fmt(to)}` : fmt(from)}</b><small>{title || wd(from)}{n > 1 ? `, сравнение с ${fmt(pFrom)}–${fmt(pTo)}` : ''}</small></div>
+      <table>
+        <thead><tr><th></th><th>Заказы</th><th>Доля</th><th>Сумма</th><th>Ср. чек</th><th>Реклама</th><th>ДРР</th><th>СПП</th><th>CTR рекл.</th></tr></thead>
+        <tbody>
+          {rows.map(({ t, y, b, fn }) => (
+            <tr key={t} className={t === 'Итого' ? 'tot' : ''}>
+              <td>{t}</td>
+              <td>{int(y.qty)} <span className={y.qty < b.qty ? 'dn' : 'up'}>{b.qty ? sign(delta(y.qty, b.qty)) : ''}</span></td>
+              <td>{all.amount ? pct(y.amount / all.amount) : '—'}</td>
+              <td>{rub(y.amount)} <span className={y.amount < b.amount ? 'dn' : 'up'}>{b.amount ? sign(delta(y.amount, b.amount)) : ''}</span></td>
+              <td>{rub(y.qty ? y.amount / y.qty : 0)}</td>
+              <td>{fn.ad_spend ? rub(fn.ad_spend) : '—'}</td><td>{y.amount && fn.ad_spend ? pctOr(fn.ad_spend / y.amount, 1) : '—'}</td>
+              <td>{pctOr(fn.spp)}</td><td>{pctOr(fn.adCtr, 1)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

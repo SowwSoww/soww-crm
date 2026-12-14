@@ -19,6 +19,7 @@ export default function Connections() {
   const [vals, setVals] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState<{ id: string; ok: boolean; text: string } | null>(null);
+  const [probe, setProbe] = useState('');
 
   const load = useCallback(async () => {
     const { data, error } = await db.from('integrations').select('*');
@@ -80,6 +81,15 @@ export default function Connections() {
           );
         })}
       </div>
+      {editable && (
+        <div className="card" style={{ marginBottom: 12 }}>
+          <div className="row between"><h4>Проверка финотчетов</h4>
+            <button disabled={busy === 'probe'} onClick={async () => { setBusy('probe'); setProbe(''); try { setProbe(JSON.stringify(await syncFn({ action: 'probe' }), null, 1)); } catch (e) { setProbe(msg(e)); } finally { setBusy(''); } }}>{busy === 'probe' ? 'Запрашиваю…' : 'Проверить'}</button>
+          </div>
+          <p className="note">Нужно для автоматического P&L. Нажми, скопируй ответ целиком и пришли в чат. Ключей в ответе нет.</p>
+          {probe && <><textarea readOnly value={probe} rows={10} style={{ width: '100%', fontFamily: 'monospace', fontSize: 12 }} /><button onClick={() => navigator.clipboard.writeText(probe)}>Скопировать</button></>}
+        </div>
+      )}
       <p className="note">Сейчас загружаются заказы WB и Ozon. Остатки, воронка и реклама подключатся на следующих этапах.</p>
     </>
   );
