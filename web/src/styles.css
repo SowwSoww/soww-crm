@@ -146,3 +146,47 @@ label input, label select { color: var(--ink); }
 .tbl tr.now td { background: #00a86b14; }
 .tbl tr.click { cursor: pointer; }
 .tbl tr.sub td { color: var(--mut); font-size: 13px; padding-left: 28px; }
+.tbl.big th, .tbl.big td { padding: 7px 9px; font-size: 13px; }
+.tbl .grp-row th { top: 0; text-align: center; color: var(--mut); font-size: 12px; border-left: 1px solid var(--line); }
+.tbl.big thead tr:nth-child(2) th { top: 30px; }
+.tbl.big td:first-child, .tbl.big th:first-child { position: sticky; left: 0; background: var(--bg); z-index: 1; }
+.tbl.big thead th:first-child { background: var(--card); z-index: 2; }
+
+/* Календари */
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 14px 0; }
+.cal-h { font-size: 12px; color: var(--mut); padding: 0 6px; }
+.cal-d { min-height: 96px; border: 1px solid var(--line); border-radius: 12px; padding: 6px; display: flex; flex-direction: column; gap: 4px; background: var(--bg); }
+.cal-d.off { background: transparent; border-style: dashed; opacity: .4; }
+.cal-d.today { border-color: var(--em); box-shadow: inset 0 0 0 1px var(--em); }
+.cal-d.over { background: #00a86b1a; }
+.cal-d small { font-size: 12px; color: var(--mut); }
+.cal-d em { margin-top: auto; font-style: normal; font-size: 11px; color: var(--mut); text-align: right; }
+.cal-d em.neg { color: var(--warn); font-weight: 700; }
+.chip { min-height: 0; padding: 3px 6px; border-radius: 8px; font-size: 12px; text-align: left; display: flex; justify-content: space-between; gap: 4px; border: 0; cursor: pointer; }
+.chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip b { white-space: nowrap; font-weight: 700; font-size: 11px; }
+.chip { overflow: hidden; }
+.chip.in { background: #00a86b22; color: var(--emd); }
+.chip.out { background: #b3261e18; color: var(--warn); }
+.chip.plan { background: var(--card); color: var(--ink); border: 1px dashed var(--line); }
+.chip.paid { opacity: .55; text-decoration: line-through; }
+.chip[draggable="true"] { cursor: grab; }
+@media (max-width: 760px) { .cal { grid-template-columns: 1fr; } .cal-h, .cal-d.off { display: none; } .cal-d { min-height: 0; } }
+.start-row input { width: 160px; }
+/* Финансы */
+.fin { margin-bottom: 26px; }
+.fin h3 { font-size: 20px; }
+.fin-t td.item { padding-left: 26px; }
+.fin-t tr.grp-line td { background: var(--card); font-weight: 700; cursor: pointer; }
+.fin-t tr.tot-line td { background: #ffe14d; color: #111; font-weight: 800; }
+.fin-t td.cell { cursor: pointer; min-width: 90px; }
+.fin-t td.man { background: #fff4b3; color: #111; }
+.fin-t td input { min-height: 30px; width: 100px; padding: 0 6px; font-size: 13px; text-align: right; }
+.fin-t td:first-child { position: sticky; left: 0; background: var(--bg); z-index: 1; min-width: 220px; }
+.fin-t tr.grp-line td:first-child { background: var(--card); }
+.fin-t tr.tot-line td:first-child { background: #ffe14d; }
+/* Банк */
+.upl { display: inline-flex; align-items: center; padding: 0 14px; border-radius: 10px; min-height: 44px; cursor: pointer; color: #fff; font-size: 16px; }
+.tbl td.wrap { white-space: normal; max-width: 320px; }
+.tbl select { min-height: 34px; font-size: 13px; max-width: 230px; }
+.tbl select.empty { border-color: #c98a00; }

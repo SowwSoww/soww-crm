@@ -36,3 +36,36 @@ export async function loadPlan(month: string): Promise<Record<string, number>> {
 }
 export const total = (rows: Sale[], f: (r: Sale) => boolean = () => true) =>
   rows.filter(f).reduce((a, r) => ({ qty: a.qty + r.qty, amount: a.amount + r.amount, cancelled: a.cancelled + r.cancelled }), { qty: 0, amount: 0, cancelled: 0 });
+
+// Воронка, реклама и СПП по дням
+export interface Fn { d: string; mp: string; product_id: string; views: number | null; clicks: number; carts: number; orders: number; orders_sum: number; buyouts: number; buyouts_sum: number; ad_spend: number; ad_views: number; ad_clicks: number; ad_orders: number; spp: number | null }
+export async function loadFunnel(from: string, to: string): Promise<Fn[]> {
+  const { data, error } = await db.rpc('funnel_ads_daily', { p_from: from, p_to: to });
+  if (error) throw error;
+  const n = (v: unknown) => (v == null ? 0 : Number(v));
+  return ((data ?? []) as Record<string, unknown>[]).map(r => ({
+    d: String(r.d), mp: String(r.mp), product_id: String(r.product_id),
+    views: r.views == null ? null : Number(r.views), clicks: n(r.clicks), carts: n(r.carts), orders: n(r.orders), orders_sum: n(r.orders_sum),
+    buyouts: n(r.buyouts), buyouts_sum: n(r.buyouts_sum), ad_spend: n(r.ad_spend), ad_views: n(r.ad_views), ad_clicks: n(r.ad_clicks), ad_orders: n(r.ad_orders),
+    spp: r.spp == null ? null : Number(r.spp)
+  }));
+}
+export function fnTotal(rows: Fn[], f: (r: Fn) => boolean = () => true) {
+  const t = { views: 0, viewsClicks: 0, clicks: 0, carts: 0, orders: 0, orders_sum: 0, buyouts: 0, buyouts_sum: 0, ad_spend: 0, ad_views: 0, ad_clicks: 0, sppSum: 0, sppN: 0 };
+  for (const r of rows.filter(f)) {
+    if (r.views != null) { t.views += r.views; t.viewsClicks += r.clicks; }
+    t.clicks += r.clicks; t.carts += r.carts; t.orders += r.orders; t.orders_sum += r.orders_sum;
+    t.buyouts += r.buyouts; t.buyouts_sum += r.buyouts_sum; t.ad_spend += r.ad_spend; t.ad_views += r.ad_views; t.ad_clicks += r.ad_clicks;
+    if (r.spp != null) { t.sppSum += r.spp; t.sppN++; }
+  }
+  return {
+    ...t,
+    ctr: t.views ? t.viewsClicks / t.views : null,          // CTR карточки, только где маркетплейс отдает показы (Ozon)
+    toCart: t.clicks ? t.carts / t.clicks : null,
+    toOrder: t.clicks ? t.orders / t.clicks : null,
+    buyoutRate: t.orders ? t.buyouts / t.orders : null,
+    adCtr: t.ad_views ? t.ad_clicks / t.ad_views : null,
+    spp: t.sppN ? t.sppSum / t.sppN / 100 : null
+  };
+}
+export const pctOr = (n: number | null, digits = 0) => (n == null || !Number.isFinite(n) ? '—' : (n * 100).toFixed(digits).replace('.', ',') + '%');

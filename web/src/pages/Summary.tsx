@@ -1,19 +1,20 @@
 import { useEffect, useState } from 'react';
 import { msg } from '../db';
-import { addDays, addMonths, daysInMonth, delta, int, loadPlan, loadProducts, loadSales, monthName, monthStart, mskToday, pct, rub, sign, total, type Product, type Sale } from '../reports';
+import { addDays, addMonths, daysInMonth, delta, fnTotal, int, loadFunnel, loadPlan, loadProducts, loadSales, monthName, monthStart, mskToday, pct, pctOr, rub, sign, total, type Fn, type Product, type Sale } from '../reports';
 
 export default function Summary() {
   const today = mskToday();
   const month = monthStart(today);
   const yest = addDays(today, -1);
   const [sales, setSales] = useState<Sale[] | null>(null);
+  const [funnel, setFunnel] = useState<Fn[]>([]);
   const [plan, setPlan] = useState<Record<string, number>>({});
   const [products, setProducts] = useState<Product[]>([]);
   const [err, setErr] = useState('');
 
   useEffect(() => {
-    Promise.all([loadSales(addMonths(month, -1), today), loadPlan(month), loadProducts()])
-      .then(([s, p, pr]) => { setSales(s); setPlan(p); setProducts(pr); })
+    Promise.all([loadSales(addMonths(month, -1), today), loadPlan(month), loadProducts(), loadFunnel(month, today)])
+      .then(([s, p, pr, fn]) => { setSales(s); setPlan(p); setProducts(pr); setFunnel(fn); })
       .catch(e => setErr(msg(e)));
   }, [month, today]);
 
@@ -46,12 +47,13 @@ export default function Summary() {
     ['Отмены, шт', t => t.cancelled, int, false]
   ];
 
+  const fm = fnTotal(funnel, r => r.d >= month && r.d <= today);
   // Отчет за вчера
   const dayBefore = addDays(yest, -1);
   const yRows = [['WB', 'WB'], ['Ozon', 'Ozon'], ['Итого', '']].map(([t, mp]) => {
     const y = total(sales, r => r.d === yest && (!mp || r.mp === mp));
     const b = total(sales, r => r.d === dayBefore && (!mp || r.mp === mp));
-    return { t, y, b };
+    return { t, y, b, fn: fnTotal(funnel, r => r.d === yest && (!mp || r.mp === mp)) };
   });
   const yAll = yRows[2].y;
 
@@ -79,7 +81,14 @@ export default function Summary() {
         <div className="tile"><small>Отклонение от плана на дату</small><b className={m.amount - planToDate < 0 ? 'neg' : 'pos'}>{planM ? rub(m.amount - planToDate) : '—'}</b></div>
         <div className="tile"><small>Средний чек</small><b>{rub(m.qty ? m.amount / m.qty : 0)}</b></div>
         <div className="tile"><small>К прошлому месяцу</small><b className={m.amount < prev.amount ? 'neg' : 'pos'}>{prev.amount ? sign(delta(m.amount, prev.amount)) : '—'}</b></div>
-        <div className="tile muted"><small>СПП, ДРР, CTR, конверсия, выкуп</small><b>скоро</b></div>
+      </div>
+      <div className="tiles">
+        <div className="tile"><small>СПП, WB</small><b>{pctOr(fm.spp)}</b></div>
+        <div className="tile"><small>ДРР МП</small><b>{m.amount && fm.ad_spend ? pctOr(fm.ad_spend / m.amount, 1) : '—'}</b></div>
+        <div className="tile"><small>Стоимость заказа МП</small><b>{m.qty && fm.ad_spend ? rub(fm.ad_spend / m.qty) : '—'}</b></div>
+        <div className="tile"><small>CTR карточки, Ozon</small><b>{pctOr(fm.ctr, 1)}</b></div>
+        <div className="tile"><small>Конверсия в заказ</small><b>{pctOr(fm.toOrder, 1)}</b></div>
+        <div className="tile"><small>% выкупа</small><b>{pctOr(fm.buyoutRate)}</b></div>
       </div>
 
       <h4 className="sec">Товары за месяц</h4>
@@ -116,19 +125,20 @@ export default function Summary() {
         <table>
           <thead><tr><th></th><th>Заказы</th><th>Доля</th><th>Сумма</th><th>Ср. чек</th><th>Реклама</th><th>ДРР</th><th>СПП</th><th>CTR</th></tr></thead>
           <tbody>
-            {yRows.map(({ t, y, b }) => (
+            {yRows.map(({ t, y, b, fn }) => (
               <tr key={t} className={t === 'Итого' ? 'tot' : ''}>
                 <td>{t}</td>
                 <td>{int(y.qty)} <span className={y.qty < b.qty ? 'dn' : 'up'}>{b.qty ? sign(delta(y.qty, b.qty)) : ''}</span></td>
                 <td>{yAll.amount ? pct(y.amount / yAll.amount) : '—'}</td>
                 <td>{rub(y.amount)} <span className={y.amount < b.amount ? 'dn' : 'up'}>{b.amount ? sign(delta(y.amount, b.amount)) : ''}</span></td>
                 <td>{rub(y.qty ? y.amount / y.qty : 0)}</td>
-                <td>—</td><td>—</td><td>—</td><td>—</td>
+                <td>{fn.ad_spend ? rub(fn.ad_spend) : '—'}</td><td>{y.amount && fn.ad_spend ? pctOr(fn.ad_spend / y.amount, 1) : '—'}</td>
+                <td>{pctOr(fn.spp)}</td><td>{pctOr(fn.adCtr ?? fn.ctr, 1)}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        <small className="rep-foot">Реклама, ДРР, СПП и CTR появятся после подключения рекламы и воронки</small>
+        <small className="rep-foot">CTR по рекламе, СПП только WB. Реклама Ozon добавится следующим этапом</small>
       </div>
     </>
   );

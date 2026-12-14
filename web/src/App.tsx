@@ -12,12 +12,13 @@ import Products from './pages/Products';
 import Summary from './pages/Summary';
 import PlanFact from './pages/PlanFact';
 import Stocks from './pages/Stocks';
+import Promo from './pages/Promo';
+import Payments from './pages/Payments';
+import Finance from './pages/Finance';
+import Bank from './pages/Bank';
 
 // Разделы, которые появятся на следующих этапах
-const STAGE: Record<string, string> = {
-  promo: 'этап 5',
-  pay: 'этап 6', fin: 'этап 6', bank: 'этап 6'
-};
+const STAGE: Record<string, string> = {};
 
 export default function App() {
   const { me, meta, loading, level } = useSession();
@@ -35,7 +36,7 @@ export default function App() {
           {meta?.modules.filter(m => m.id !== 'users').map(m => (
             <Route key={m.id} path={`/${m.id}`}
               element={level(m.id) === 'none' ? <Navigate to="/" replace />
-                : m.id === 'api' ? <Connections /> : m.id === 'orders' ? <Orders /> : m.id === 'ref' ? <Products /> : m.id === 'sum' ? <Summary /> : m.id === 'plan' ? <PlanFact /> : m.id === 'stock' ? <Stocks />
+                : m.id === 'api' ? <Connections /> : m.id === 'orders' ? <Orders /> : m.id === 'ref' ? <Products /> : m.id === 'sum' ? <Summary /> : m.id === 'plan' ? <PlanFact /> : m.id === 'stock' ? <Stocks /> : m.id === 'promo' ? <Promo /> : m.id === 'pay' ? <Payments /> : m.id === 'fin' ? <Finance /> : m.id === 'bank' ? <Bank />
                 : <Placeholder title={m.name} stage={STAGE[m.id]} />} />
           ))}
           <Route path="*" element={<Home />} />

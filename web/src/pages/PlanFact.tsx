@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { db, msg } from '../db';
 import { useSession } from '../session';
-import { addDays, addMonths, daysInMonth, int, loadPlan, loadProducts, loadSales, monthName, monthStart, mskToday, pct, rub, total, type Product, type Sale } from '../reports';
+import { addDays, addMonths, daysInMonth, fnTotal, int, loadFunnel, loadPlan, loadProducts, loadSales, monthName, monthStart, mskToday, pct, pctOr, rub, total, type Fn, type Product, type Sale } from '../reports';
 
 export default function PlanFact() {
   const { level } = useSession();
@@ -10,6 +10,9 @@ export default function PlanFact() {
   const [month, setMonth] = useState(monthStart(today));
   const [view, setView] = useState<'day' | 'week'>('day');
   const [sales, setSales] = useState<Sale[] | null>(null);
+  const [funnel, setFunnel] = useState<Fn[]>([]);
+  const [mpF, setMpF] = useState<'all' | 'WB' | 'Ozon'>('all');
+  const [prodF, setProdF] = useState('all');
   const [plan, setPlan] = useState<Record<string, number>>({});
   const [products, setProducts] = useState<Product[]>([]);
   const [draft, setDraft] = useState<Record<string, string>>({});
@@ -19,8 +22,8 @@ export default function PlanFact() {
   useEffect(() => {
     setSales(null);
     const end = addDays(addMonths(month, 1), -1);
-    Promise.all([loadSales(month, end), loadPlan(month), loadProducts()])
-      .then(([s, p, pr]) => { setSales(s); setPlan(p); setProducts(pr); setDraft({}); })
+    Promise.all([loadSales(month, end), loadPlan(month), loadProducts(), loadFunnel(month, end)])
+      .then(([s, p, pr, fn]) => { setSales(s); setPlan(p); setProducts(pr); setFunnel(fn); setDraft({}); })
       .catch(e => setErr(msg(e)));
   }, [month]);
 
@@ -62,6 +65,8 @@ export default function PlanFact() {
           <select value={month} onChange={e => setMonth(e.target.value)} aria-label="Месяц">
             {[-2, -1, 0, 1].map(n => { const m = addMonths(monthStart(today), n); return <option key={m} value={m}>{monthName(m)}</option>; })}
           </select>
+          <select value={mpF} onChange={e => setMpF(e.target.value as 'all')} aria-label="Маркетплейс"><option value="all">WB + Ozon</option><option value="WB">WB</option><option value="Ozon">Ozon</option></select>
+          <select value={prodF} onChange={e => setProdF(e.target.value)} aria-label="Товар"><option value="all">Все товары</option>{products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
           <div className="seg">{([['day', 'По дням'], ['week', 'По неделям']] as const).map(([v, t]) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{t}</button>)}</div>
         </div>
       </div>
@@ -85,30 +90,45 @@ export default function PlanFact() {
           <p className="note">Итого план {rub(planM)}. План на день считается равномерно, {rub(planM / dim)} в день.</p>
         </div>
 
-        <div className="tw tall"><table className="tbl">
-          <thead><tr><th>{view === 'day' ? 'День' : 'Неделя'}</th><th className="num">План</th><th className="num">WB</th><th className="num">Ozon</th><th className="num">Итого</th><th className="num">Шт</th><th className="num">% плана</th><th className="num">Факт с начала мес.</th><th className="num">План с начала мес.</th><th className="num">Откл.</th></tr></thead>
+        <div className="tw tall"><table className="tbl big">
+          <thead>
+            <tr className="grp-row"><th></th><th colSpan={6}>Заказы</th><th colSpan={3}>Выкупы</th><th colSpan={6}>Воронка</th><th colSpan={4}>Реклама</th><th>Цена</th></tr>
+            <tr><th>{view === 'day' ? 'День' : 'Неделя'}</th>
+              <th className="num">План</th><th className="num">Факт</th><th className="num">Шт</th><th className="num">% плана</th><th className="num">С начала мес.</th><th className="num">Откл.</th>
+              <th className="num">Шт</th><th className="num">₽</th><th className="num">% выкупа</th>
+              <th className="num">Показы</th><th className="num">Переходы</th><th className="num">CTR</th><th className="num">Корзины</th><th className="num">В корзину</th><th className="num">В заказ</th>
+              <th className="num">Расход</th><th className="num">ДРР</th><th className="num">Стоим. заказа</th><th className="num">CTR рекл.</th>
+              <th className="num">СПП</th></tr>
+          </thead>
           <tbody>
             {lines.map(l => {
               const n = Math.round((new Date(l.to).getTime() - new Date(l.from).getTime()) / 86400_000) + 1;
-              const inL = (r: Sale) => r.d >= l.from && r.d <= l.to;
-              const wb = total(sales, r => inL(r) && r.mp === 'WB'); const oz = total(sales, r => inL(r) && r.mp === 'Ozon');
-              const f = wb.amount + oz.amount; const p = planM / dim * n;
+              const okS = (r: Sale) => r.d >= l.from && r.d <= l.to && (mpF === 'all' || r.mp === mpF) && (prodF === 'all' || r.product_id === prodF);
+              const okF = (r: Fn) => r.d >= l.from && r.d <= l.to && (mpF === 'all' || r.mp === mpF) && (prodF === 'all' || r.product_id === prodF);
+              const t = total(sales, okS); const fn = fnTotal(funnel, okF);
+              const f = t.amount; const p = (prodF === 'all' ? planM : plan[prodF] ?? 0) / dim * n * (mpF === 'all' ? 1 : 0);
               const future = l.from > today;
               cumF += f; cumP += p;
+              const e = (v: string) => (future ? '' : v);
               return (
                 <tr key={l.from} className={(future ? 'dim ' : '') + (l.from <= today && today <= l.to ? 'now' : '')}>
-                  <td>{l.label}</td><td className="num">{planM ? rub(p) : '—'}</td>
-                  <td className="num">{future ? '' : rub(wb.amount)}</td><td className="num">{future ? '' : rub(oz.amount)}</td>
-                  <td className="num b">{future ? '' : rub(f)}</td><td className="num">{future ? '' : int(wb.qty + oz.qty)}</td>
-                  <td className={'num ' + (!future && planM ? (f < p ? 'neg' : 'pos') : '')}>{!future && planM ? pct(f / p) : ''}</td>
-                  <td className="num">{future ? '' : rub(cumF)}</td><td className="num">{planM ? rub(cumP) : '—'}</td>
-                  <td className={'num ' + (!future && planM ? (cumF < cumP ? 'neg' : 'pos') : '')}>{!future && planM ? rub(cumF - cumP) : ''}</td>
+                  <td>{l.label}</td>
+                  <td className="num">{p ? rub(p) : '—'}</td><td className="num b">{e(rub(f))}</td><td className="num">{e(int(t.qty))}</td>
+                  <td className={'num ' + (!future && p ? (f < p ? 'neg' : 'pos') : '')}>{!future && p ? pct(f / p) : ''}</td>
+                  <td className="num">{e(rub(cumF))}</td>
+                  <td className={'num ' + (!future && cumP ? (cumF < cumP ? 'neg' : 'pos') : '')}>{!future && cumP ? rub(cumF - cumP) : ''}</td>
+                  <td className="num">{e(fn.buyouts ? int(fn.buyouts) : '—')}</td><td className="num">{e(fn.buyouts_sum ? rub(fn.buyouts_sum) : '—')}</td><td className="num">{e(pctOr(fn.buyoutRate))}</td>
+                  <td className="num">{e(fn.views ? int(fn.views) : '—')}</td><td className="num">{e(fn.clicks ? int(fn.clicks) : '—')}</td><td className="num">{e(pctOr(fn.ctr, 1))}</td>
+                  <td className="num">{e(fn.carts ? int(fn.carts) : '—')}</td><td className="num">{e(pctOr(fn.toCart, 1))}</td><td className="num">{e(pctOr(fn.toOrder, 1))}</td>
+                  <td className="num">{e(fn.ad_spend ? rub(fn.ad_spend) : '—')}</td><td className="num">{e(f && fn.ad_spend ? pctOr(fn.ad_spend / f, 1) : '—')}</td>
+                  <td className="num">{e(t.qty && fn.ad_spend ? rub(fn.ad_spend / t.qty) : '—')}</td><td className="num">{e(pctOr(fn.adCtr, 1))}</td>
+                  <td className="num">{e(pctOr(fn.spp))}</td>
                 </tr>
               );
             })}
           </tbody>
         </table></div>
-        <p className="note">Воронка, реклама и выкупы добавятся в эту таблицу на следующем этапе.</p>
+        <p className="note">План показан для всех маркетплейсов вместе, при фильтре WB или Ozon его нет. CTR карточки есть только у Ozon, WB не отдает органические показы. Воронка WB приходит за последние 7 дней и копится каждую ночь. Реклама пока только WB, Ozon реклама добавится следующей.</p>
       </>)}
     </>
   );
