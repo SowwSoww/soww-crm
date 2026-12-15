@@ -11,21 +11,31 @@ const fmtTime = (iso: string | null) => {
 
 export default function Layout() {
   const { me, meta, level, logout } = useSession();
-  const [sync, setSync] = useState<{ lastSync: string | null }>({ lastSync: null });
+  const [sync, setSync] = useState<{ lastSync: string | null; partial: boolean }>({ lastSync: null, partial: false });
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const [syncMsg, setSyncMsg] = useState('');
 
-  const loadSync = () => db.from('sync_log').select('finished_at').not('finished_at', 'is', null).is('error', null)
-    .order('finished_at', { ascending: false }).limit(1)
-    .then(({ data }) => setSync({ lastSync: data?.[0]?.finished_at ?? null }));
-  useEffect(() => { loadSync(); }, []);
+  // Показываем последний завершённый запуск, который действительно сохранил данные.
+  const loadSync = async () => {
+    const { data, error } = await db.from('sync_log').select('finished_at, error, rows')
+      .not('finished_at', 'is', null).or('error.is.null,rows.gt.0')
+      .order('finished_at', { ascending: false }).limit(1);
+    if (error) throw error;
+    setSync({ lastSync: data?.[0]?.finished_at ?? null, partial: Boolean(data?.[0]?.error) });
+  };
+  useEffect(() => { void loadSync().catch(e => setSyncMsg('Не удалось прочитать дату обновления: ' + msg(e))); }, []);
 
   const refresh = async () => {
     setBusy(true); setSyncMsg('');
     try {
-      const r = await syncFn<{ rows: number }>({ action: 'sync' });
-      setSyncMsg(`Готово, строк ${r.rows}. Обнови раздел.`);
-      loadSync();
+      const r = await syncFn<{ rows: number; partial?: boolean; warnings?: string[] }>({ action: 'sync' });
+      // Новый ключ перемонтирует активный раздел, чтобы он заново запросил данные.
+      setRefreshVersion(v => v + 1);
+      setSyncMsg(r.partial ? `Обновлено частично: ${r.rows} строк. ${r.warnings?.join('; ') ?? ''}` : `Готово: ${r.rows} строк. Раздел обновлён.`);
+      try { await loadSync(); } catch (e) {
+        setSyncMsg(old => old + ' Не удалось прочитать дату обновления: ' + msg(e));
+      }
     } catch (e) { setSyncMsg(msg(e)); } finally { setBusy(false); }
   };
 
@@ -47,7 +57,7 @@ export default function Layout() {
           ];
         })}
         <div className="sync">
-          <small>{sync.lastSync ? `Данные на ${fmtTime(sync.lastSync)}` : 'Данные еще не загружались'}</small>
+          <small>{sync.lastSync ? `${sync.partial ? 'Частично обновлено' : 'Данные на'} ${fmtTime(sync.lastSync)}` : 'Данные еще не загружались'}</small>
           <button disabled={busy} onClick={refresh}>{busy ? 'Обновляю…' : '↻ Обновить данные'}</button>
           {syncMsg && <small>{syncMsg}</small>}
           <small>Сами обновляются раз в день ночью</small>
@@ -58,7 +68,7 @@ export default function Layout() {
         </div>
       </nav>
       <main className="main">
-        <Outlet />
+        <Outlet key={refreshVersion} />
       </main>
     </div>
   );
