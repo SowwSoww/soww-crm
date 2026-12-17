@@ -3,7 +3,23 @@ import { msg } from '../db';
 import { addDays, addMonths, daysInMonth, delta, fnTotal, int, loadFunnel, loadPlanRows, loadProducts, planIn, type PlanRow, loadSales, monthName, monthStart, mskToday, pct, pctOr, rub, sign, total, type Fn, type Product, type Sale } from '../reports';
 
 export default function Summary() {
-  const today = mskToday();
+  const [today, setToday] = useState(mskToday);
+  useEffect(() => {
+    let timer: number;
+    const refreshDay = () => {
+      window.clearTimeout(timer);
+      const day = mskToday();
+      setToday(day);
+      const midnight = Date.parse(addDays(day, 1) + 'T00:00:00+03:00');
+      timer = window.setTimeout(refreshDay, Math.max(100, midnight - Date.now()));
+    };
+    refreshDay();
+    document.addEventListener('visibilitychange', refreshDay);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refreshDay);
+    };
+  }, []);
   const month = monthStart(today);
   const yest = addDays(today, -1);
   const [sales, setSales] = useState<Sale[] | null>(null);
@@ -13,9 +29,11 @@ export default function Summary() {
   const [err, setErr] = useState('');
 
   useEffect(() => {
-    Promise.all([loadSales(addMonths(month, -1), today), loadPlanRows(month), loadProducts(), loadFunnel(month, today)])
-      .then(([s, p, pr, fn]) => { setSales(s); setPlanRows(p); setProducts(pr); setFunnel(fn); })
-      .catch(e => setErr(msg(e)));
+    let active = true;
+    Promise.all([loadSales(addMonths(month, -1), today), loadPlanRows(month), loadProducts(), loadFunnel(addMonths(month, -1), today)])
+      .then(([s, p, pr, fn]) => { if (!active) return; setSales(s); setPlanRows(p); setProducts(pr); setFunnel(fn); })
+      .catch(e => { if (active) setErr(msg(e)); });
+    return () => { active = false; };
   }, [month, today]);
 
   if (err) return <><div className="head"><h2>Сводка</h2></div><p className="err">{err}</p></>;
@@ -61,7 +79,7 @@ export default function Summary() {
     : [{ from: yest, to: yest, title: '' }];
   return (
     <>
-      <div className="head"><h2>Сводка</h2><span className="mut">{monthName(month)}, данные по {new Date(today).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</span></div>
+      <div className="head"><h2>Сводка</h2><span className="mut">{monthName(month)}, данные по {new Date(today).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'Europe/Moscow' })}</span></div>
 
       <div className="hero2">
         <div className="hero-main">
@@ -144,7 +162,7 @@ function ReportCard({ from, to, title, sales, funnel }: { from: string; to: stri
   const all = rows[2].y;
   return (
     <div className="report">
-      <div className="rep-head"><b>SOWW · {n > 1 ? `${fmt(from)}–${fmt(to)}` : fmt(from)}</b><small>{title || wd(from)}{n > 1 ? `, сравнение с ${fmt(pFrom)}–${fmt(pTo)}` : ''}</small></div>
+      <div className="rep-head"><b>SOWW · {n > 1 ? `${fmt(from)}–${fmt(to)}` : fmt(from)} · МСК</b><small>{title || wd(from)}{n > 1 ? `, сравнение с ${fmt(pFrom)}–${fmt(pTo)}` : ''}</small></div>
       <table>
         <thead><tr><th></th><th>Заказы</th><th>Доля</th><th>Сумма</th><th>Ср. чек</th><th>Реклама</th><th>ДРР</th><th>СПП</th><th>CTR рекл.</th></tr></thead>
         <tbody>
