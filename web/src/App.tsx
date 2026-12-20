@@ -18,6 +18,7 @@ import Finance from './pages/Finance';
 import Bank from './pages/Bank';
 import Dynamics from './pages/Dynamics';
 import Funnel from './pages/Funnel';
+import Sheets from './pages/Sheets';
 
 // Разделы, которые появятся на следующих этапах
 const STAGE: Record<string, string> = {};
@@ -38,7 +39,7 @@ export default function App() {
           {meta?.modules.filter(m => m.id !== 'users').map(m => (
             <Route key={m.id} path={`/${m.id}`}
               element={level(m.id) === 'none' ? <Navigate to="/" replace />
-                : m.id === 'api' ? <Connections /> : m.id === 'orders' ? <Orders /> : m.id === 'ref' ? <Products /> : m.id === 'sum' ? <Summary /> : m.id === 'plan' ? <PlanFact /> : m.id === 'stock' ? <Stocks /> : m.id === 'promo' ? <Promo /> : m.id === 'pay' ? <Payments /> : m.id === 'fin' ? <Finance /> : m.id === 'bank' ? <Bank /> : m.id === 'dyn' ? <Dynamics /> : m.id === 'funnel' ? <Funnel />
+                : m.id === 'api' ? <Connections /> : m.id === 'orders' ? <Orders /> : m.id === 'ref' ? <Products /> : m.id === 'sum' ? <Summary /> : m.id === 'plan' ? <PlanFact /> : m.id === 'stock' ? <Stocks /> : m.id === 'promo' ? <Promo /> : m.id === 'pay' ? <Payments /> : m.id === 'fin' ? <Finance /> : m.id === 'bank' ? <Bank /> : m.id === 'dyn' ? <Dynamics /> : m.id === 'funnel' ? <Funnel /> : m.id === 'sheets' ? <Sheets />
                 : <Placeholder title={m.name} stage={STAGE[m.id]} />} />
           ))}
           <Route path="*" element={<Home />} />
