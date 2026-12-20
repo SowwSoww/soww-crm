@@ -224,3 +224,6 @@ label input, label select { color: var(--ink); }
 .fun-bar i { display: block; height: 100%; background: var(--em); border-radius: 8px; }
 .fun-cv { display: grid; text-align: right; }
 @media (max-width: 640px) { .fun-row { grid-template-columns: 1fr; gap: 4px; } .fun-cv { text-align: left; } }
+.tbl.sheet .sh-head td { background: var(--card); font-weight: 700; position: sticky; top: 0; }
+.tbl.sheet .sh-b td { font-weight: 700; }
+.tbl.sheet .sh-t td { font-weight: 800; padding-top: 16px; }
