@@ -107,7 +107,7 @@ export default function PlanFact() {
             {lines.map(l => {
               const okS = (r: Sale) => r.d >= l.from && r.d <= l.to && (mpF === 'all' || r.mp === mpF) && (prodF === 'all' || r.product_id === prodF);
               const okF = (r: Fn) => r.d >= l.from && r.d <= l.to && (mpF === 'all' || r.mp === mpF) && (prodF === 'all' || r.product_id === prodF);
-              const t = total(sales, okS); const fn = fnTotal(funnel, okF);
+              const t = total(sales, okS); const fn = fnTotal(funnel, okF, total(sales, r => okS(r) && r.mp === 'WB').cancelled);
               const f = t.amount;
               const p = planIn(planRows, l.from, l.to, r => (prodF === 'all' || r.product_id === prodF) && (mpF === 'all' || r.mp === mpF));
               const future = l.from > today;
@@ -132,7 +132,7 @@ export default function PlanFact() {
             })}
           </tbody>
         </table></div>
-        <p className="note">Воронка карточки есть только у WB, приходит за последние 7 дней и копится каждую ночь. % выкупа за последние дни неполный, покупатели еще забирают заказы. Реклама WB и Ozon: показы, клики и CTR по рекламным кампаниям.</p>
+        <p className="note">Воронка карточки есть только у WB, приходит за последние 7 дней и копится каждую ночь. % выкупа и конверсия в заказ считаются как в кабинете WB: выкупы ÷ (выкупы + отмены), заказы ÷ корзины. За последние дни % выкупа неполный, покупатели еще забирают заказы. Реклама WB и Ozon: показы, клики и CTR по рекламным кампаниям.</p>
       </>)}
     </>
   );
