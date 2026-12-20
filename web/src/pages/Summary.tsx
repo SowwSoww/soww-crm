@@ -66,7 +66,7 @@ export default function Summary() {
     ['Отмены, шт', t => t.cancelled, int, false]
   ];
 
-  const fm = fnTotal(funnel, r => r.d >= month && r.d <= today);
+  const fm = fnTotal(funnel, r => r.d >= month && r.d <= today, total(sales, r => inMonth(r) && r.mp === 'WB').cancelled);
   // Отчеты: за вчера, а в понедельник за пятницу, субботу, воскресенье и общий за выходные
   const isMonday = new Date(today + 'T00:00:00Z').getUTCDay() === 1;
   const reports = isMonday
