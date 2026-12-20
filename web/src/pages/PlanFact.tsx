@@ -95,11 +95,9 @@ export default function PlanFact() {
 
         <div className="tw tall"><table className="tbl big">
           <thead>
-            <tr className="grp-row"><th></th><th colSpan={6}>Заказы</th><th colSpan={3}>Выкупы</th><th colSpan={4}>Воронка карточки</th><th colSpan={6}>Реклама</th><th>Цена</th></tr>
+            <tr className="grp-row"><th></th><th colSpan={6}>Заказы</th><th colSpan={6}>Реклама</th><th>Цена</th></tr>
             <tr><th>{view === 'day' ? 'День' : 'Неделя'}</th>
               <th className="num">План</th><th className="num">Факт</th><th className="num">Шт</th><th className="num">% плана</th><th className="num">С начала мес.</th><th className="num">Откл.</th>
-              <th className="num">Шт</th><th className="num">₽</th><th className="num">% выкупа</th>
-              <th className="num">Переходы</th><th className="num">Корзины</th><th className="num">В корзину</th><th className="num">В заказ</th>
               <th className="num">Показы</th><th className="num">Клики</th><th className="num">CTR</th><th className="num">Расход</th><th className="num">ДРР</th><th className="num">Стоим. заказа</th>
               <th className="num">СПП</th></tr>
           </thead>
@@ -107,7 +105,7 @@ export default function PlanFact() {
             {lines.map(l => {
               const okS = (r: Sale) => r.d >= l.from && r.d <= l.to && (mpF === 'all' || r.mp === mpF) && (prodF === 'all' || r.product_id === prodF);
               const okF = (r: Fn) => r.d >= l.from && r.d <= l.to && (mpF === 'all' || r.mp === mpF) && (prodF === 'all' || r.product_id === prodF);
-              const t = total(sales, okS); const fn = fnTotal(funnel, okF, total(sales, r => okS(r) && r.mp === 'WB').cancelled);
+              const t = total(sales, okS); const fn = fnTotal(funnel, okF);
               const f = t.amount;
               const p = planIn(planRows, l.from, l.to, r => (prodF === 'all' || r.product_id === prodF) && (mpF === 'all' || r.mp === mpF));
               const future = l.from > today;
@@ -120,9 +118,6 @@ export default function PlanFact() {
                   <td className={'num ' + (!future && p ? (f < p ? 'neg' : 'pos') : '')}>{!future && p ? pct(f / p) : ''}</td>
                   <td className="num">{e(rub(cumF))}</td>
                   <td className={'num ' + (!future && cumP ? (cumF < cumP ? 'neg' : 'pos') : '')}>{!future && cumP ? rub(cumF - cumP) : ''}</td>
-                  <td className="num">{e(fn.buyouts ? int(fn.buyouts) : '—')}</td><td className="num">{e(fn.buyouts_sum ? rub(fn.buyouts_sum) : '—')}</td><td className="num">{e(pctOr(fn.buyoutRate))}</td>
-                  <td className="num">{e(fn.clicks ? int(fn.clicks) : '—')}</td>
-                  <td className="num">{e(fn.carts ? int(fn.carts) : '—')}</td><td className="num">{e(pctOr(fn.toCart, 1))}</td><td className="num">{e(pctOr(fn.toOrder, 1))}</td>
                   <td className="num">{e(fn.ad_views ? int(fn.ad_views) : '—')}</td><td className="num">{e(fn.ad_clicks ? int(fn.ad_clicks) : '—')}</td><td className="num">{e(pctOr(fn.adCtr, 1))}</td>
                   <td className="num">{e(fn.ad_spend ? rub(fn.ad_spend) : '—')}</td><td className="num">{e(f && fn.ad_spend ? pctOr(fn.ad_spend / f, 1) : '—')}</td>
                   <td className="num">{e(t.qty && fn.ad_spend ? rub(fn.ad_spend / t.qty) : '—')}</td>
@@ -132,7 +127,7 @@ export default function PlanFact() {
             })}
           </tbody>
         </table></div>
-        <p className="note">Воронка карточки есть только у WB, приходит за последние 7 дней и копится каждую ночь. % выкупа и конверсия в заказ считаются как в кабинете WB: выкупы ÷ (выкупы + отмены), заказы ÷ корзины. За последние дни % выкупа неполный, покупатели еще забирают заказы. Реклама WB и Ozon: показы, клики и CTR по рекламным кампаниям.</p>
+        <p className="note">Воронка, выкупы и конверсии по товарам теперь в разделе «Воронка WB», графики по товарам в разделе «Динамика товаров». Реклама WB и Ozon: показы, клики и CTR по рекламным кампаниям.</p>
       </>)}
     </>
   );
