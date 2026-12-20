@@ -71,11 +71,12 @@ export async function loadFunnel(from: string, to: string): Promise<Fn[]> {
     spp: r.spp == null ? null : Number(r.spp)
   }));
 }
-export function fnTotal(rows: Fn[], f: (r: Fn) => boolean = () => true) {
-  const t = { views: 0, viewsClicks: 0, clicks: 0, carts: 0, orders: 0, orders_sum: 0, buyouts: 0, buyouts_sum: 0, ad_spend: 0, ad_views: 0, ad_clicks: 0, sppSum: 0, sppN: 0 };
+// cancels: отмены WB за тот же отрезок (из заказов), нужны для % выкупа по формуле WB
+export function fnTotal(rows: Fn[], f: (r: Fn) => boolean = () => true, cancels: number | null = null) {
+  const t = { views: 0, viewsClicks: 0, clicks: 0, carts: 0, orders: 0, wbOrders: 0, orders_sum: 0, buyouts: 0, buyouts_sum: 0, ad_spend: 0, ad_views: 0, ad_clicks: 0, sppSum: 0, sppN: 0 };
   for (const r of rows.filter(f)) {
     if (r.views != null) { t.views += r.views; t.viewsClicks += r.clicks; }
-    t.clicks += r.clicks; t.carts += r.carts; t.orders += r.orders; t.orders_sum += r.orders_sum;
+    t.clicks += r.clicks; t.carts += r.carts; t.orders += r.orders; if (r.mp === 'WB') t.wbOrders += r.orders; t.orders_sum += r.orders_sum;
     t.buyouts += r.buyouts; t.buyouts_sum += r.buyouts_sum; t.ad_spend += r.ad_spend; t.ad_views += r.ad_views; t.ad_clicks += r.ad_clicks;
     if (r.spp != null) { t.sppSum += r.spp; t.sppN++; }
   }
@@ -83,8 +84,10 @@ export function fnTotal(rows: Fn[], f: (r: Fn) => boolean = () => true) {
     ...t,
     ctr: t.views ? t.viewsClicks / t.views : null,          // CTR карточки, только где маркетплейс отдает показы (Ozon)
     toCart: t.clicks ? t.carts / t.clicks : null,
-    toOrder: t.clicks ? t.orders / t.clicks : null,
-    buyoutRate: t.orders ? t.buyouts / t.orders : null,
+    // Как в кабинете WB: заказы ÷ корзины (корзины есть только у WB, поэтому и заказы берем WB)
+    toOrder: t.carts ? t.wbOrders / t.carts : null,
+    // Как в кабинете WB: выкупы ÷ (выкупы + отмены), заказы в пути не учитываем
+    buyoutRate: cancels != null ? (t.buyouts + cancels ? t.buyouts / (t.buyouts + cancels) : null) : null,
     adCtr: t.ad_views ? t.ad_clicks / t.ad_views : null,
     spp: t.sppN ? t.sppSum / t.sppN / 100 : null
   };
