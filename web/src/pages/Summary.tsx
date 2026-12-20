@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { msg } from '../db';
-import { addDays, addMonths, daysInMonth, delta, fnTotal, int, loadFunnel, loadPlanRows, loadProducts, planIn, type PlanRow, loadSales, monthName, monthStart, mskToday, pct, pctOr, rub, sign, total, type Fn, type Product, type Sale } from '../reports';
+import { addDays, addMonths, daysInMonth, delta, fnTotal, int, loadFunnel, loadPlanRows, planIn, type PlanRow, loadSales, monthName, monthStart, mskToday, pct, pctOr, rub, sign, total, type Fn, type Sale } from '../reports';
 
 export default function Summary() {
   const [today, setToday] = useState(mskToday);
@@ -25,13 +25,12 @@ export default function Summary() {
   const [sales, setSales] = useState<Sale[] | null>(null);
   const [funnel, setFunnel] = useState<Fn[]>([]);
   const [planRows, setPlanRows] = useState<PlanRow[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
   const [err, setErr] = useState('');
 
   useEffect(() => {
     let active = true;
-    Promise.all([loadSales(addMonths(month, -1), today), loadPlanRows(month), loadProducts(), loadFunnel(addMonths(month, -1), today)])
-      .then(([s, p, pr, fn]) => { if (!active) return; setSales(s); setPlanRows(p); setProducts(pr); setFunnel(fn); })
+    Promise.all([loadSales(addMonths(month, -1), today), loadPlanRows(month), loadFunnel(addMonths(month, -1), today)])
+      .then(([s, p, fn]) => { if (!active) return; setSales(s); setPlanRows(p); setFunnel(fn); })
       .catch(e => { if (active) setErr(msg(e)); });
     return () => { active = false; };
   }, [month, today]);
@@ -48,12 +47,9 @@ export default function Summary() {
   const inPrev = (r: Sale) => r.d >= prevFrom && r.d <= prevTo;
 
   const m = total(sales, inMonth);
-  const plan: Record<string, number> = {};
-  for (const r of planRows) plan[r.product_id] = (plan[r.product_id] ?? 0) + r.amount;
-  const planM = Object.values(plan).reduce((a, b) => a + b, 0);
+  const planM = planRows.reduce((a, r) => a + r.amount, 0);
   // План на дату: по вчерашний день включительно
-  const planTo = (f?: (r: PlanRow) => boolean) => planIn(planRows, month, yest < month ? month : yest, f);
-  const planToDate = planTo();
+  const planToDate = planIn(planRows, month, yest < month ? month : yest);
   const shareP = planM ? planToDate / planM : share; // где должны быть сегодня
   const done = planM ? m.amount / planM : 0;
   const cols = [
@@ -110,22 +106,6 @@ export default function Summary() {
         <div className="tile"><small>Конверсия в заказ</small><b>{pctOr(fm.toOrder, 1)}</b></div>
         <div className="tile"><small>% выкупа</small><b>{pctOr(fm.buyoutRate)}</b></div>
       </div>
-
-      <h4 className="sec">Товары за месяц</h4>
-      <div className="tw"><table className="tbl">
-        <thead><tr><th>Товар</th><th className="num">План</th><th className="num">Факт</th><th className="num">%</th><th className="num">План на дату</th><th className="num">Откл. от плана на дату</th></tr></thead>
-        <tbody>
-          {products.filter(p => p.is_active || total(sales, r => inMonth(r) && r.product_id === p.id).amount > 0).map(p => {
-            const f = total(sales, r => inMonth(r) && r.product_id === p.id).amount;
-            const pl = plan[p.id] ?? 0;
-            const plD = planTo(r => r.product_id === p.id);
-            const gap = f - plD;
-            return <tr key={p.id}><td>{p.name}</td><td className="num">{pl ? rub(pl) : '—'}</td><td className="num">{rub(f)}</td>
-              <td className="num">{pl ? pct(f / pl) : '—'}</td><td className="num">{pl ? rub(plD) : '—'}</td>
-              <td className={'num ' + (pl ? (gap < 0 ? 'neg' : 'pos') : '')}>{pl ? rub(gap) : '—'}</td></tr>;
-          })}
-        </tbody>
-      </table></div>
 
       <h4 className="sec">Показатели месяца</h4>
       <div className="tw"><table className="tbl">
