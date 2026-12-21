@@ -63,7 +63,8 @@ export default function Sheets() {
     const first = cells[0]?.c ?? '';
     const sp = (first.match(/^\s*/)?.[0].length ?? 0);
     const title = i !== head0 && cells.slice(1).every(x => !x.c.trim());
-    const caps = !title && sp === 0 && first === first.toUpperCase() && /[A-ZА-ЯЁ]/.test(first);
+    const lead = first.split('(')[0].trim(); // «ВЫРУЧКА (вместе с самовыкупами)»: смотрим на слова до скобки
+    const caps = !title && sp === 0 && lead === lead.toUpperCase() && /[A-ZА-ЯЁ]{3}/.test(lead);
     const pct = cells.slice(1).some(x => x.c.trim().endsWith('%')) && /маржинальн|рентабельн/i.test(first);
     return { cells, first, lvl: sp >= 7 ? 2 : sp >= 2 ? 1 : 0, title, caps, pct };
   });
@@ -103,7 +104,7 @@ export default function Sheets() {
             if (hidden[i]) return null;
             const isHead = i === head0;
             const kids = hasKids(i);
-            const cls = [isHead ? 'sh-head' : '', x.title && !isHead ? 'sh-t' : '', x.caps ? 'sh-cap' : '', 'sh-l' + x.lvl, kids ? 'sh-p' : '', x.pct ? 'sh-pct' : ''].join(' ');
+            const cls = [isHead ? 'sh-head' : '', x.title && !isHead ? (i > head0 ? 'sh-t' : 'sh-top') : '', x.caps ? 'sh-cap' : '', 'sh-l' + x.lvl, kids ? 'sh-p' : '', x.pct ? 'sh-pct' : ''].join(' ');
             return (
               <tr key={i} className={cls} onClick={kids ? () => toggle(i) : undefined}>
                 {x.title && !isHead ? <td colSpan={ncol} className="sh-wrap">{x.first.trim()}</td> : x.cells.map(({ c, j }, k) => (
