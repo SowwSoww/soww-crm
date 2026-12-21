@@ -119,8 +119,9 @@ export default function Dynamics() {
         </div>
         {!series.length ? <p className="mut">Нет данных за этот период.</p>
           : metric.kind === 'sum' ? <StackChart buckets={buckets} series={shown} fmt={metric.fmt} partial={partial} />
-          : <LineChart buckets={buckets} series={focus ? shown : [totalLine, ...shown]} fmt={metric.fmt} invert={metric.kind === 'pos'} />}
-        <Legend series={metric.kind === 'sum' || focus ? shown : [totalLine, ...shown]} active={focus} onPick={id => setFocus(id === '*' || focus === id ? '' : id)} />
+          : <LineChart buckets={buckets} series={focus ? [totalLine, ...shown] : [totalLine]} fmt={metric.fmt} invert={metric.kind === 'pos'} />}
+        <Legend series={metric.kind === 'sum' ? shown : [totalLine, ...series]} active={focus} onPick={id => setFocus(id === '*' || focus === id ? '' : id)} />
+        {metric.kind !== 'sum' && <p className="note">Темная линия это все товары вместе. Нажми на товар, чтобы сравнить его с общей линией. По одному товару в день цифры скачут из-за малых чисел, по неделям смотреть надежнее.</p>}
         {partial && <p className="note">Последняя неделя неполная, по {dm(end)}.</p>}
       </div>
 
