@@ -275,3 +275,24 @@ label input, label select { color: var(--ink); }
 .pc-flags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
 .pc-flags span { font-size: 11px; background: #3a2612; color: #ffb366; border-radius: 6px; padding: 3px 7px; }
 .report .rep-foot { margin-top: 4px; }
+
+/* Компактный отчет для группы: влезает в один скриншот */
+.report { margin: 10px 0 22px; max-width: 1120px; padding: 14px 16px; }
+.rep-head { margin-bottom: 4px; }
+.report td { padding: 5px 10px; }
+.report th { padding: 4px 10px; }
+.rep-sub { margin: 10px 0 2px; }
+.pgrid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; margin: 6px 0 6px; }
+.pc { padding: 8px 10px; border-radius: 12px; }
+.pc-top b { font-size: 14px; }
+.pc .st { padding: 2px 7px; font-size: 10px; }
+.pc-main { margin: 4px 0 5px; }
+.pc-main big { font-size: 18px; }
+.pc-main small { font-size: 11px; }
+.pc-row { padding: 4px 0 1px; gap: 4px; }
+.pc-row small { font-size: 10px; }
+.pc-row b { font-size: 13px; }
+.pc-row .up, .pc-row .dn, .pc-main .up, .pc-main .dn { font-size: 11px; }
+.pc-flags { margin-top: 5px; gap: 4px; }
+.pc-flags span { font-size: 10px; padding: 2px 6px; }
+.report .rep-foot { font-size: 10px; }
