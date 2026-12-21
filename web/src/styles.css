@@ -252,3 +252,4 @@ label input, label select { color: var(--ink); }
 .rep-sub { color: #8a9; font-size: 12px; margin: 16px 0 4px; }
 .report table.rep-prod td { padding: 6px 10px; }
 .rep-bars { width: 84px; height: 22px; display: block; }
+.tbl.sheet td.sh-wrap { white-space: normal; }
