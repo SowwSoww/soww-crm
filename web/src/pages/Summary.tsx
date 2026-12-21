@@ -193,29 +193,25 @@ function ReportCard({ from, to, title, sales, funnel, products }: { from: string
       </table>
       {byProd.length > 0 && (<>
         <div className="rep-sub">По товарам{n > 1 ? '' : ', к предыдущему дню'} · <span className="up">растут {cnt('st-up')}</span> · ровно {cnt('st-eq')} · <span className="dn">просели {cnt('st-dn')}</span></div>
-        <div className="pgrid">
-          {byProd.map(r => (
-            <div key={r.id} className={'pc ' + r.st[1]}>
-              <div className="pc-top"><b>{r.name}</b><span className="st">{r.st[0]}</span></div>
-              <div className="pc-main">
-                <div><big>{rub(r.y.amount)}</big> {dd(r.y.amount, r.b.amount)}<small>{int(r.y.qty)} шт {dd(r.y.qty, r.b.qty)} · доля {all.amount ? pct(r.y.amount / all.amount) : '—'}</small></div>
-                <Bars vals={r.week} />
-              </div>
-              <div className="pc-row">
-                <div><small>Переходы</small><b>{int(r.wf.clicks)}</b>{dd(r.wf.clicks, r.wfb.clicks)}</div>
-                <div><small>В корзину</small><b>{pctOr(r.wf.toCart)}</b><i>{int(r.wf.carts)} шт</i></div>
-                <div><small>В заказ</small><b>{pctOr(r.wf.toOrder)}</b><i>{int(r.wf.wbOrders)} шт</i></div>
-              </div>
-              <div className="pc-row">
-                <div><small>Реклама</small><b>{r.f.ad_spend ? rub(r.f.ad_spend) : '—'}</b>{dd(r.f.ad_spend, r.fb.ad_spend)}</div>
-                <div><small>ДРР</small><b className={r.drr != null && r.drr > 0.3 ? 'dn' : ''}>{r.f.ad_spend && r.drr != null ? pctOr(r.drr, 0) : '—'}</b></div>
-                <div><small>CTR рекл.</small><b>{pctOr(r.f.adCtr, 1)}</b></div>
-              </div>
-              {r.flags.length > 0 && <div className="pc-flags">{r.flags.map(x => <span key={x}>{x}</span>)}</div>}
-            </div>
-          ))}
-        </div>
-        <div className="rep-foot">Статус: выручка к среднему за 7 дней до {n > 1 ? 'периода' : 'дня'}. Растёт от +15%, просел от −25%. Воронка по WB, реклама WB и Ozon.</div>
+        <table className="rep-prod">
+          <thead><tr><th>Товар</th><th>Сумма</th><th>Шт</th><th>Переходы</th><th>Корз.</th><th>Заказ</th><th>Реклама</th><th>ДРР</th><th>7 дней</th></tr></thead>
+          <tbody>
+            {byProd.map(r => (
+              <tr key={r.id} className={r.st[1]}>
+                <td><i className="dot" title={r.st[0]} />{r.name}{r.flags.length > 0 && <em title={r.flags.join(', ')}>{r.flags[0]}</em>}</td>
+                <td>{rub(r.y.amount)} {dd(r.y.amount, r.b.amount)}</td>
+                <td>{int(r.y.qty)}</td>
+                <td>{int(r.wf.clicks)} {dd(r.wf.clicks, r.wfb.clicks)}</td>
+                <td>{pctOr(r.wf.toCart)}</td>
+                <td>{pctOr(r.wf.toOrder)}</td>
+                <td>{r.f.ad_spend ? rub(r.f.ad_spend) : '—'}</td>
+                <td className={r.drr != null && r.drr > 0.3 ? 'dn' : ''}>{r.f.ad_spend && r.drr != null ? pctOr(r.drr, 0) : '—'}</td>
+                <td><Bars vals={r.week} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="rep-foot">Точка: зелёная растёт, жёлтая ровно, красная просел (к средней за 7 дней). Воронка WB.</div>
       </>)}
     </div>
   );
