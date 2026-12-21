@@ -56,10 +56,10 @@ export default function SelfBuyPage() {
       {!rows ? <p className="mut">Загрузка…</p> : !rows.length ? <div className="card empty"><p className="mut">Самовыкупов пока нет.</p></div> : (
         <div className="tw"><table className="tbl">
           <thead><tr><th>Дата</th><th>Товар</th><th>МП</th><th className="num">Шт</th><th className="num">Сумма</th><th>Заметка</th><th></th></tr></thead>
-          <tbody>{rows.map(r => <tr key={r.id}><td>{r.date.slice(8, 10)}.{r.date.slice(5, 7)}</td><td>{name(r.product_id)}</td><td>{r.mp}</td><td className="num">{int(r.qty)}</td><td className="num">{rub(r.amount)}</td><td>{r.note}</td><td>{edit && <button className="link dark" onClick={() => remove(r.id)}>Удалить</button>}</td></tr>)}</tbody>
+          <tbody>{rows.map(r => <tr key={r.id}><td>{r.whole_month ? 'весь ' + new Date(r.date + 'T00:00:00Z').toLocaleString('ru-RU', { month: 'short', timeZone: 'UTC' }) : r.date.slice(8, 10) + '.' + r.date.slice(5, 7)}</td><td>{name(r.product_id)}</td><td>{r.mp}</td><td className="num">{int(r.qty)}</td><td className="num">{rub(r.amount)}</td><td>{r.note}</td><td>{edit && <button className="link dark" onClick={() => remove(r.id)}>Удалить</button>}</td></tr>)}</tbody>
         </table></div>
       )}
-      <p className="note">Дата это дата заказа, как в кабинете маркетплейса. Сумма это сумма заказа, по которой он попал в отчет.</p>
+      <p className="note">Дата это дата заказа, как в кабинете маркетплейса. Сумма это сумма заказа, по которой он попал в отчет. Строки «весь месяц» пришли из финотчетов без дат, их сумма вычитается поровну по дням месяца.</p>
     </>
   );
 }
