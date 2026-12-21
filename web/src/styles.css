@@ -227,3 +227,25 @@ label input, label select { color: var(--ink); }
 .tbl.sheet .sh-head td { background: var(--card); font-weight: 700; position: sticky; top: 0; }
 .tbl.sheet .sh-b td { font-weight: 700; }
 .tbl.sheet .sh-t td { font-weight: 800; padding-top: 16px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.chips button { min-height: 34px; font-size: 13px; padding: 0 12px; border-radius: 999px; }
+.chips button[aria-pressed="true"] { background: var(--em); color: #fff; border-color: var(--em); }
+.lg.on { border-color: var(--em); }
+.badge { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--card); color: var(--mut); }
+.badge.win { background: var(--em); color: #fff; }
+.badge.lose { background: var(--warn); color: #fff; }
+.ab-form { display: grid; gap: 12px; margin: 12px 0; }
+.ab-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.ab-form fieldset { border: 1px solid var(--line); border-radius: 12px; display: grid; gap: 8px; padding: 10px 12px; }
+.ab-prev { max-width: 160px; border-radius: 10px; }
+.ab-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; margin-top: 14px; }
+.ab-card { display: grid; gap: 10px; }
+.ab-pics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ab-pics figure { margin: 0; display: grid; gap: 4px; }
+.ab-pics img, .ab-none { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 10px; background: var(--card); }
+.ab-none { display: grid; place-items: center; color: var(--mut); font-size: 13px; }
+.ab-pics figcaption { font-size: 13px; color: var(--mut); }
+.ab-tbl td, .ab-tbl th { padding: 6px 8px; }
+.pos-form { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; align-items: center; }
+.pos-form input[list] { flex: 1 1 240px; }
+.pos-form input[inputmode] { width: 100px; }
