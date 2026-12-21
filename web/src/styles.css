@@ -311,3 +311,13 @@ label input, label select { color: var(--ink); }
 .rep-prod em { font-style: normal; font-size: 10px; color: #ffb366; background: #3a2612; border-radius: 5px; padding: 1px 5px; margin-left: 6px; }
 .rep-bars { width: 63px; height: 16px; }
 .rep-sub { margin: 8px 0 2px; font-size: 11px; }
+
+/* Таблица обложек */
+.ab-t td { vertical-align: middle; }
+.ab-t tr.ab-last td { border-bottom: 2px solid var(--line); }
+.ab-ph { width: 64px; height: 86px; border: 1px dashed var(--line); border-radius: 8px; display: grid; place-items: center; overflow: hidden; cursor: pointer; font-size: 11px; color: var(--mut); background: var(--card); }
+.ab-ph:focus { outline: 2px solid #00a86b; }
+.ab-ph img { width: 100%; height: 100%; object-fit: cover; }
+.ab-t input[type=date] { width: 130px; }
+.ab-res { width: 100%; min-width: 140px; }
+.ab-few { font-style: normal; font-size: 10px; color: #b45309; margin-left: 4px; }
