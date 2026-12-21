@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { db, msg } from '../db';
 import { useSession } from '../session';
-import { addDays, fnTotal, int, loadFunnel, loadProducts, mskToday, pctOr, type Fn, type Product } from '../reports';
+import { addDays, fnTotal, loadFunnel, loadProducts, mskToday, pctOr, type Fn, type Product } from '../reports';
 import { Legend, LineChart, type Bucket } from '../components/Charts';
 
 // Позиции в поиске (ручной ввод) и таблица обложек с фото и CTR рекламы WB, Ozon и общим
@@ -50,93 +50,96 @@ export default function Cards() {
   );
 }
 
-type Cover = { id: number; product_id: string; date_from: string; photo: string | null; result: string | null };
+type Wave = { id: number; name: string; date_from: string; result: string | null };
+type Cover = { id: number; wave_id: number; product_id: string; photo: string | null };
 
-// Обложки: строка на каждую обложку. Ставишь дату, с которой она стоит, CTR рекламы считается сам до даты следующей обложки
+// Обложки волнами: стиль 1 стоит на всех товарах с одной даты, потом стиль 2. Столбец на стиль, строка на товар
 function AB({ products, funnel, edit, name, setErr }: { products: Product[]; funnel: Fn[]; edit: boolean; name: (id: string) => string; setErr: (s: string) => void }) {
   const today = mskToday(); const yest = addDays(today, -1);
-  const [rows, setRows] = useState<Cover[] | null>(null);
-  const [busy, setBusy] = useState<number | null>(null);
+  const [waves, setWaves] = useState<Wave[] | null>(null);
+  const [covers, setCovers] = useState<Cover[]>([]);
+  const [busy, setBusy] = useState('');
   const load = async () => {
-    const { data, error } = await db.from('cover_tests').select('*').order('date_from');
-    if (error) return setErr(msg(error));
-    setRows((data ?? []) as Cover[]);
+    const [w, c] = await Promise.all([db.from('cover_waves').select('*').order('date_from'), db.from('cover_tests').select('id,wave_id,product_id,photo').not('wave_id', 'is', null)]);
+    if (w.error) return setErr(msg(w.error)); if (c.error) return setErr(msg(c.error));
+    setWaves((w.data ?? []) as Wave[]); setCovers((c.data ?? []) as Cover[]);
   };
   useEffect(() => { load(); }, []);
-  const patch = async (id: number, v: Partial<Cover>) => {
-    setRows(r => r && r.map(x => x.id === id ? { ...x, ...v } : x));
-    const { error } = await db.from('cover_tests').update(v).eq('id', id);
+  const patchWave = async (id: number, v: Partial<Wave>) => {
+    setWaves(r => r && r.map(x => x.id === id ? { ...x, ...v } : x).sort((a, b) => a.date_from.localeCompare(b.date_from)));
+    const { error } = await db.from('cover_waves').update(v).eq('id', id);
     if (error) { setErr(msg(error)); load(); }
   };
-  const add = async (pid: string) => {
-    const { error } = await db.from('cover_tests').insert({ product_id: pid, date_from: today });
+  const addWave = async () => {
+    const { error } = await db.from('cover_waves').insert({ name: 'Стиль ' + ((waves?.length ?? 0) + 1), date_from: today });
     if (error) return setErr(msg(error)); load();
   };
-  const remove = async (id: number) => {
-    if (!confirm('Удалить строку с обложкой?')) return;
-    const { error } = await db.from('cover_tests').delete().eq('id', id);
+  const removeWave = async (w: Wave) => {
+    if (!confirm(`Удалить «${w.name}» со всеми фото в нём?`)) return;
+    const { error } = await db.from('cover_waves').delete().eq('id', w.id);
     if (error) return setErr(msg(error)); load();
   };
-  const upload = async (c: Cover, file: File | null | undefined) => {
+  const upload = async (w: Wave, pid: string, file: File | null | undefined) => {
     if (!file || !file.type.startsWith('image/')) return setErr('Это не картинка. Скопируй фото и вставь Ctrl+V в ячейку.');
-    setBusy(c.id); setErr('');
+    setBusy(w.id + pid); setErr('');
     try {
-      const path = `${c.product_id}/${Date.now()}.${(file.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`;
-      const { error } = await db.storage.from('covers').upload(path, file, { upsert: true, contentType: file.type });
+      const path = `${pid}/${Date.now()}.${(file.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`;
+      const up = await db.storage.from('covers').upload(path, file, { upsert: true, contentType: file.type });
+      if (up.error) throw up.error;
+      const photo = db.storage.from('covers').getPublicUrl(path).data.publicUrl;
+      const ex = covers.find(c => c.wave_id === w.id && c.product_id === pid);
+      const { error } = ex ? await db.from('cover_tests').update({ photo }).eq('id', ex.id) : await db.from('cover_tests').insert({ wave_id: w.id, product_id: pid, photo, date_from: w.date_from });
       if (error) throw error;
-      await patch(c.id, { photo: db.storage.from('covers').getPublicUrl(path).data.publicUrl });
-    } catch (e) { setErr(msg(e)); } finally { setBusy(null); }
+      await load();
+    } catch (e) { setErr(msg(e)); } finally { setBusy(''); }
   };
-  const ctr = (pid: string, a: string, b: string, mp?: string) => {
-    const t = fnTotal(funnel, r => r.product_id === pid && r.d >= a && r.d <= b && (!mp || r.mp === mp));
+  const ctr = (a: string, b: string, pid?: string, mp?: string) => {
+    const t = fnTotal(funnel, r => (!pid || r.product_id === pid) && r.d >= a && r.d <= b && (!mp || r.mp === mp));
     return { v: t.adCtr, n: t.ad_views };
   };
-  if (!rows) return <p className="mut">Загрузка…</p>;
-  const used = [...new Set(rows.map(r => r.product_id))];
-  const order = [...used, ...products.filter(p => !used.includes(p.id)).map(p => p.id)];
-  const cell = (x: { v: number | null; n: number }) => <td className="num">{pctOr(x.v, 1)}{x.n > 0 && x.n < 500 && <i className="ab-few" title={`Мало показов: ${int(x.n)}`}>мало</i>}</td>;
+  if (!waves) return <p className="mut">Загрузка…</p>;
+  const per = waves.map((w, i) => {
+    const to0 = waves[i + 1] ? addDays(waves[i + 1].date_from, -1) : yest;
+    return { w, to: to0 < w.date_from ? w.date_from : to0, future: w.date_from > yest };
+  });
+  const dlt = (v: number | null, p: number | null) => v != null && p ? <span className={v >= p ? 'pos' : 'neg'}> {(v >= p ? '+' : '') + Math.round((v - p) / p * 100)}%</span> : null;
+  const stats = (x: typeof per[number], i: number, pid?: string) => {
+    if (x.future) return <div className="ab-st mut">с {dm(x.w.date_from)}</div>;
+    const all = ctr(x.w.date_from, x.to, pid), wb = ctr(x.w.date_from, x.to, pid, 'WB'), oz = ctr(x.w.date_from, x.to, pid, 'Ozon');
+    const pv = i > 0 && !per[i - 1].future ? ctr(per[i - 1].w.date_from, per[i - 1].to, pid).v : null;
+    return <div className="ab-st"><b>{pctOr(all.v, 1)}</b>{dlt(all.v, pv)}{all.n > 0 && all.n < 500 && <i className="ab-few">мало</i>}<small>WB {pctOr(wb.v, 1)} · Oz {pctOr(oz.v, 1)}</small></div>;
+  };
 
   return (
     <>
-      <p className="mut">Одна строка на обложку. Ставишь дату, с которой обложка стоит, и вставляешь фото: кликни ячейку и нажми Ctrl+V (или выбери файл). CTR рекламы считается сам с этой даты по день перед следующей обложкой или по вчера.</p>
-      <div className="tw"><table className="tbl ab-t">
-        <thead><tr><th>Товар</th><th>Обложка</th><th>С даты</th><th>По</th><th className="num">Дней</th><th className="num">CTR WB</th><th className="num">CTR Ozon</th><th className="num">CTR общий</th><th className="num">К прошлой</th><th>Результат</th><th></th></tr></thead>
-        <tbody>
-          {order.map(pid => {
-            const list = rows.filter(r => r.product_id === pid).sort((a, b) => a.date_from.localeCompare(b.date_from));
-            if (!list.length) return edit ? <tr key={pid} className="ab-empty"><td>{name(pid)}</td><td colSpan={10}><button className="link dark" onClick={() => add(pid)}>+ обложка</button></td></tr> : null;
-            let prev: number | null = null;
-            return list.map((c, i) => {
-              const to0 = list[i + 1] ? addDays(list[i + 1].date_from, -1) : yest;
-              const to = to0 < c.date_from ? c.date_from : to0;
-              const future = c.date_from > yest;
-              const wb = ctr(pid, c.date_from, to, 'WB'), oz = ctr(pid, c.date_from, to, 'Ozon'), all = ctr(pid, c.date_from, to);
-              const d = !future && prev != null && all.v != null && prev ? (all.v - prev) / prev : null;
-              if (!future) prev = all.v;
-              return (
-                <tr key={c.id} className={i === list.length - 1 ? 'ab-last' : ''}>
-                  <td>{i === 0 && <b>{name(pid)}</b>}{i === list.length - 1 && edit && <div><button className="link dark" onClick={() => add(pid)}>+ обложка</button></div>}</td>
-                  <td>
-                    <div className="ab-ph" tabIndex={edit ? 0 : -1} onPaste={e => { if (!edit) return; e.preventDefault(); upload(c, e.clipboardData.files[0]); }}
-                      onClick={e => { if (edit && (e.target as HTMLElement).tagName !== 'INPUT') (e.currentTarget.querySelector('input') as HTMLInputElement)?.click(); }}>
-                      {busy === c.id ? <span>…</span> : c.photo ? <img src={c.photo} alt={'Обложка ' + name(pid)} /> : <span>{edit ? 'Ctrl+V' : 'нет'}</span>}
-                      {edit && <input type="file" accept="image/*" hidden onChange={e => upload(c, e.target.files?.[0])} />}
-                    </div>
-                  </td>
-                  <td>{edit ? <input type="date" value={c.date_from} onChange={e => e.target.value && patch(c.id, { date_from: e.target.value })} aria-label="С даты" /> : dm(c.date_from)}</td>
-                  <td>{future ? 'с ' + dm(c.date_from) : i === list.length - 1 ? 'сейчас' : dm(to)}</td>
-                  <td className="num">{future ? '—' : days(c.date_from, to)}</td>
-                  {future ? <><td className="num">—</td><td className="num">—</td><td className="num">—</td></> : <>{cell(wb)}{cell(oz)}{cell(all)}</>}
-                  <td className={'num ' + (d == null ? '' : d > 0 ? 'pos' : d < 0 ? 'neg' : '')}>{d == null ? '—' : (d > 0 ? '+' : '') + Math.round(d * 100) + '%'}</td>
-                  <td>{edit ? <input className="ab-res" defaultValue={c.result ?? ''} placeholder="Вывод" onBlur={e => e.target.value !== (c.result ?? '') && patch(c.id, { result: e.target.value || null })} aria-label="Результат" /> : c.result}</td>
-                  <td>{edit && <button className="link dark" onClick={() => remove(c.id)} aria-label="Удалить">✕</button>}</td>
-                </tr>
-              );
-            });
-          })}
-        </tbody>
-      </table></div>
-      <p className="note">CTR рекламы = клики ÷ показы рекламы за период. «Мало» значит меньше 500 показов, вывод может быть случайным. «К прошлой» сравнивает общий CTR с предыдущей обложкой товара.</p>
+      <p className="mut">Столбец на стиль обложек: ставишь дату, с которой стиль стоит на всех товарах, и вставляешь фото в ячейки (кликни ячейку и Ctrl+V). CTR рекламы считается сам с этой даты до следующего стиля или по вчера. Процент рядом это разница с предыдущим стилем.</p>
+      {edit && <button className="cta" onClick={addWave}>+ Новый стиль</button>}
+      {!waves.length ? <div className="card empty"><p className="mut">Стилей пока нет.</p></div> : (
+        <div className="tw"><table className="tbl ab-t">
+          <thead><tr><th>Товар</th>{per.map(x => (
+            <th key={x.w.id} className="ab-wh">
+              {edit ? <input className="ab-name" defaultValue={x.w.name} onBlur={e => e.target.value && e.target.value !== x.w.name && patchWave(x.w.id, { name: e.target.value })} aria-label="Название стиля" /> : <b>{x.w.name}</b>}
+              {edit ? <input type="date" value={x.w.date_from} onChange={e => e.target.value && patchWave(x.w.id, { date_from: e.target.value })} aria-label="С даты" /> : <small>с {dm(x.w.date_from)}</small>}
+              <small>{x.future ? 'ещё не начался' : `${dm(x.w.date_from)}–${dm(x.to)}, ${days(x.w.date_from, x.to)} дн.`}{edit && <button className="link dark" onClick={() => removeWave(x.w)} aria-label="Удалить стиль"> ✕</button>}</small>
+            </th>))}</tr></thead>
+          <tbody>
+            <tr className="ab-tot"><td><b>Все товары</b></td>{per.map((x, i) => <td key={x.w.id}>{stats(x, i)}</td>)}</tr>
+            {products.map(p => (
+              <tr key={p.id}><td>{name(p.id)}</td>{per.map((x, i) => {
+                const c = covers.find(c => c.wave_id === x.w.id && c.product_id === p.id);
+                return <td key={x.w.id}><div className="ab-cell">
+                  <div className="ab-ph" tabIndex={edit ? 0 : -1} onPaste={e => { if (!edit) return; e.preventDefault(); upload(x.w, p.id, e.clipboardData.files[0]); }}
+                    onClick={e => { if (edit && (e.target as HTMLElement).tagName !== 'INPUT') (e.currentTarget.querySelector('input') as HTMLInputElement)?.click(); }}>
+                    {busy === x.w.id + p.id ? <span>…</span> : c?.photo ? <img src={c.photo} alt={'Обложка ' + name(p.id)} /> : <span>{edit ? 'Ctrl+V' : 'нет'}</span>}
+                    {edit && <input type="file" accept="image/*" hidden onChange={e => upload(x.w, p.id, e.target.files?.[0])} />}
+                  </div>{stats(x, i, p.id)}</div></td>;
+              })}</tr>
+            ))}
+            <tr><td>Вывод</td>{per.map(x => <td key={x.w.id}>{edit ? <input className="ab-res" defaultValue={x.w.result ?? ''} placeholder="Вывод" onBlur={e => e.target.value !== (x.w.result ?? '') && patchWave(x.w.id, { result: e.target.value || null })} aria-label="Вывод" /> : x.w.result}</td>)}</tr>
+          </tbody>
+        </table></div>
+      )}
+      <p className="note">CTR рекламы = клики ÷ показы рекламы. Крупно общий по WB и Ozon, ниже отдельно. «Мало» значит меньше 500 показов, вывод может быть случайным.</p>
     </>
   );
 }
