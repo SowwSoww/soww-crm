@@ -296,3 +296,18 @@ label input, label select { color: var(--ink); }
 .pc-flags { margin-top: 5px; gap: 4px; }
 .pc-flags span { font-size: 10px; padding: 2px 6px; }
 .report .rep-foot { font-size: 10px; }
+
+/* Отчет для группы: строка на товар, компактно */
+.report { font-size: 12px; padding: 12px 14px; max-width: 900px; }
+.rep-head b { font-size: 18px; }
+.report table { font-size: 12px; }
+.report td { padding: 3px 8px; }
+.report th { padding: 3px 8px; font-size: 11px; }
+.report .up, .report .dn { font-size: 10px; }
+.report td.dn { font-size: 12px; }
+.report table.rep-prod td { padding: 3px 8px; }
+.rep-prod .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #555; margin-right: 6px; }
+.rep-prod tr.st-up .dot { background: #3fd49a; } .rep-prod tr.st-dn .dot { background: #ff8a80; } .rep-prod tr.st-eq .dot { background: #ffe14d; }
+.rep-prod em { font-style: normal; font-size: 10px; color: #ffb366; background: #3a2612; border-radius: 5px; padding: 1px 5px; margin-left: 6px; }
+.rep-bars { width: 63px; height: 16px; }
+.rep-sub { margin: 8px 0 2px; font-size: 11px; }
