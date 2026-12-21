@@ -331,3 +331,7 @@ label input, label select { color: var(--ink); }
 .ab-st small { color: var(--mut); font-size: 11px; }
 .ab-st .pos, .ab-st .neg { font-size: 11px; }
 .ab-t tr.ab-tot td { background: var(--card); }
+.ab-wh { min-width: 190px; }
+.ab-wh input { display: block; width: 100%; box-sizing: border-box; margin-bottom: 4px; }
+.ab-t td:first-child, .ab-t th:first-child { position: sticky; left: 0; background: var(--bg); z-index: 1; }
+.ab-t tr.ab-tot td:first-child { background: var(--card); }
