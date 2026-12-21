@@ -5,6 +5,8 @@ import { db, msg } from '../db';
 // Данные присылает скрипт в самой таблице (меню CRM, раз в час и по кнопке).
 const ORDER = ['P&L', 'Баланс', 'ДДС', 'План платежей'];
 type Sheet = { tab: string; rows: string[][]; updated_at: string };
+// Веб-приложение скрипта в таблице: открытие адреса отправляет листы в CRM. Работает под Google аккаунтом владельца таблицы.
+const PUSH_URL = 'https://script.google.com/macros/s/AKfycbwl0IDBcyYRMloOX4hJvz9oY7urYGOq58kTSPGbQh5DATqC-gi7osiacdLA2oLXydQ/exec';
 
 const isNum = (s: string) => /^[−\-+]?\s?[\d\s\u00a0]+([.,]\d+)?\s?%?$/.test(s.trim()) || s.trim() === '–';
 const isNeg = (s: string) => /^[−-]\s?\d/.test(s.trim());
@@ -14,20 +16,37 @@ export default function Sheets() {
   const [tab, setTab] = useState('P&L');
   const [err, setErr] = useState('');
 
-  useEffect(() => {
-    db.from('sheet_reports').select('tab, rows, updated_at').then(({ data, error }) => {
-      if (error) return setErr(msg(error));
-      const list = (data ?? []) as Sheet[];
-      list.sort((a, b) => (ORDER.indexOf(a.tab) + 99) % 99 - (ORDER.indexOf(b.tab) + 99) % 99);
-      setSheets(list);
-      if (list.length && !list.some(s => s.tab === 'P&L')) setTab(list[0].tab);
-    });
-  }, []);
+  const [busy, setBusy] = useState('');
+  const load = async () => {
+    const { data, error } = await db.from('sheet_reports').select('tab, rows, updated_at');
+    if (error) { setErr(msg(error)); return [] as Sheet[]; }
+    const list = (data ?? []) as Sheet[];
+    list.sort((a, b) => (ORDER.indexOf(a.tab) + 99) % 99 - (ORDER.indexOf(b.tab) + 99) % 99);
+    setSheets(list);
+    if (list.length && !list.some(s => s.tab === 'P&L')) setTab(list[0].tab);
+    return list;
+  };
+  useEffect(() => { load(); }, []);
 
-  const head = <div className="head"><h2>P&L из таблицы</h2></div>;
-  if (err) return <>{head}<p className="err">{err}</p></>;
+  // Открываем адрес скрипта в маленьком окне, ждем, пока листы обновятся, и закрываем окно
+  const refresh = async () => {
+    const before = Math.max(0, ...(sheets ?? []).map(s => Date.parse(s.updated_at)));
+    const win = window.open(PUSH_URL, 'soww-sheet-push', 'width=420,height=260');
+    if (!win) { setErr('Браузер заблокировал окно. Разреши всплывающие окна для этого сайта и нажми еще раз.'); return; }
+    setErr(''); setBusy('Забираю листы из таблицы…');
+    for (let i = 0; i < 30; i++) {
+      await new Promise(r => setTimeout(r, 3000));
+      const list = await load();
+      if (Math.max(0, ...list.map(s => Date.parse(s.updated_at))) > before) { setBusy(''); try { win.close(); } catch { /* окно уже закрыто */ } return; }
+    }
+    setBusy(''); setErr('Таблица не ответила за 90 секунд. Если в открывшемся окне ошибка, пришли ее текст.');
+  };
+  const btn = <button className="cta" disabled={!!busy} onClick={refresh}>{busy ? 'Обновляю…' : '↻ Обновить из таблицы'}</button>;
+
+  const head = <div className="head"><h2>P&L из таблицы</h2>{btn}</div>;
+  if (err && !sheets) return <>{head}<p className="err">{err}</p></>;
   if (!sheets) return <>{head}<p className="mut">Загрузка…</p></>;
-  if (!sheets.length) return <>{head}<div className="card empty"><h4>Листы еще не пришли</h4><p className="mut">Открой Google таблицу и нажми в меню CRM, затем «Отправить в CRM». Дальше листы будут приходить сами раз в час.</p></div></>;
+  if (!sheets.length) return <>{head}{busy && <p className="ok">{busy}</p>}{err && <p className="err">{err}</p>}<div className="card empty"><h4>Листы еще не пришли</h4><p className="mut">Нажми «Обновить из таблицы». Кнопка работает из браузера, где ты вошла в Google аккаунт владельца таблицы.</p></div></>;
 
   const cur = sheets.find(s => s.tab === tab) ?? sheets[0];
   // Убираем пустые строки и колонки, где пусто во всех строках
@@ -40,9 +59,11 @@ export default function Sheets() {
     <>
       <div className="head">
         <h2>P&L из таблицы</h2>
-        <div className="seg">{sheets.map(s => <button key={s.tab} aria-pressed={s.tab === cur.tab} onClick={() => setTab(s.tab)}>{s.tab}</button>)}</div>
+        <div className="row"><div className="seg">{sheets.map(s => <button key={s.tab} aria-pressed={s.tab === cur.tab} onClick={() => setTab(s.tab)}>{s.tab}</button>)}</div>{btn}</div>
       </div>
-      <p className="note">Обновлено {new Date(cur.updated_at).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}. Цифры как в Google таблице, править их нужно там. Таблица сама отправляет листы раз в час, срочно можно через меню CRM в таблице.</p>
+      {busy && <p className="ok">{busy}</p>}
+      {err && <p className="err">{err}</p>}
+      <p className="note">Обновлено {new Date(cur.updated_at).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}. Цифры как в Google таблице, править их нужно там. Обновляются по кнопке «Обновить из таблицы» или из меню CRM в самой таблице.</p>
       <div className="tw tall"><table className="tbl sheet">
         <tbody>
           {rows.map((r, i) => {
