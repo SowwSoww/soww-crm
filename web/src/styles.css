@@ -335,3 +335,10 @@ label input, label select { color: var(--ink); }
 .ab-wh input { display: block; width: 100%; box-sizing: border-box; margin-bottom: 4px; }
 .ab-t td:first-child, .ab-t th:first-child { position: sticky; left: 0; background: var(--bg); z-index: 1; }
 .ab-t tr.ab-tot td:first-child { background: var(--card); }
+
+/* Юнит-экономика */
+.tbl.unit td { white-space: nowrap; }
+.u-in { width: 84px; text-align: right; padding: 4px 6px; }
+.u-in.sm { width: 60px; }
+.u-in.u-ch { background: #fff7cc; border-color: #e0b400; }
+.tbl.unit tr.u-neg td { background: #fff1f0; }
