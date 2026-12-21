@@ -342,3 +342,12 @@ label input, label select { color: var(--ink); }
 .u-in.sm { width: 60px; }
 .u-in.u-ch { background: #fff7cc; border-color: #e0b400; }
 .tbl.unit tr.u-neg td { background: #fff1f0; }
+
+/* Плашка самовыкупов */
+.selfnote { background: #fff4e5; border: 1px solid #f5c27a; color: #7a4a00; border-radius: 12px; padding: 8px 12px; margin: 8px 0 12px; font-size: 13px; }
+.selfnote span { color: #9a6a20; }
+.selfnote small { display: block; margin-top: 3px; color: #9a6a20; font-size: 12px; }
+.selfnote a { color: #7a4a00; font-weight: 600; margin-left: 6px; }
+.report .selfnote { background: #2a1f0f; border-color: #5a4220; color: #ffcf80; margin: 8px 0 0; }
+.report .selfnote span, .report .selfnote small { color: #c9a46a; }
+.report .selfnote a { display: none; }
