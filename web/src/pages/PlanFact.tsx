@@ -1,3 +1,4 @@
+import SelfNote from '../components/SelfNote';
 import { useEffect, useState } from 'react';
 import { db, msg } from '../db';
 import { useSession } from '../session';
@@ -73,6 +74,7 @@ export default function PlanFact() {
           <div className="seg">{([['day', 'По дням'], ['week', 'По неделям']] as const).map(([v, t]) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{t}</button>)}</div>
         </div>
       </div>
+      <SelfNote from={month} to={[addDays(addMonths(month, 1), -1), today].sort()[0]} mp={mpF} product={prodF} />
       {err && <p className="err">{err}</p>}
       {!sales && !err && <p className="mut">Загрузка…</p>}
       {sales && (<>
