@@ -253,3 +253,6 @@ label input, label select { color: var(--ink); }
 .report table.rep-prod td { padding: 6px 10px; }
 .rep-bars { width: 84px; height: 22px; display: block; }
 .tbl.sheet td.sh-wrap { white-space: normal; }
+.tbl.sheet td:first-child { white-space: normal; min-width: 220px; max-width: 360px; position: sticky; left: 0; background: var(--bg); z-index: 1; }
+.tbl.sheet .sh-head td:first-child { background: var(--card); z-index: 2; }
+.tbl.sheet td.sh-wrap { max-width: none; position: static; }
