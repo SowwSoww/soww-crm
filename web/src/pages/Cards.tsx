@@ -114,7 +114,7 @@ function AB({ products, funnel, edit, name, setErr }: { products: Product[]; fun
 
   return (
     <>
-      <p className="mut">Столбец на стиль обложек: ставишь даты «с» и «по», когда стиль стоял на всех товарах, и вставляешь фото в ячейки (кликни ячейку и Ctrl+V). Если «по» пустое, стиль считается до начала следующего стиля или по вчера. CTR рекламы считается сам за этот период. Процент рядом это разница с предыдущим стилем.</p>
+      <p className="mut">Столбец на стиль обложек: ставишь даты «с» и «по», когда стиль стоял на всех товарах, и вставляешь фото в ячейки: кликни ячейку и нажми Ctrl+V, или дважды кликни и выбери файл. Если «по» пустое, стиль считается до начала следующего стиля или по вчера. CTR рекламы считается сам за этот период. Процент рядом это разница с предыдущим стилем.</p>
       {edit && <button className="cta" onClick={addWave}>+ Новый стиль</button>}
       {!waves.length ? <div className="card empty"><p className="mut">Стилей пока нет.</p></div> : (
         <div className="tw"><table className="tbl ab-t">
@@ -132,8 +132,9 @@ function AB({ products, funnel, edit, name, setErr }: { products: Product[]; fun
                 const c = covers.find(c => c.wave_id === x.w.id && c.product_id === p.id);
                 return <td key={x.w.id}><div className="ab-cell">
                   <div className="ab-ph" tabIndex={edit ? 0 : -1} onPaste={e => { if (!edit) return; e.preventDefault(); upload(x.w, p.id, e.clipboardData.files[0]); }}
-                    onClick={e => { if (edit && (e.target as HTMLElement).tagName !== 'INPUT') (e.currentTarget.querySelector('input') as HTMLInputElement)?.click(); }}>
-                    {busy === x.w.id + p.id ? <span>…</span> : c?.photo ? <img src={c.photo} alt={'Обложка ' + name(p.id)} /> : <span>{edit ? 'Ctrl+V' : 'нет'}</span>}
+                    onDoubleClick={e => { if (edit && (e.target as HTMLElement).tagName !== 'INPUT') (e.currentTarget.querySelector('input') as HTMLInputElement)?.click(); }}
+                    title={edit ? 'Кликни и нажми Ctrl+V. Двойной клик: выбрать файл' : undefined}>
+                    {busy === x.w.id + p.id ? <span>…</span> : c?.photo ? <img src={c.photo} alt={'Обложка ' + name(p.id)} /> : <span>{edit ? <>Ctrl+V<br />или 2 клика</> : 'нет'}</span>}
                     {edit && <input type="file" accept="image/*" hidden onChange={e => upload(x.w, p.id, e.target.files?.[0])} />}
                   </div>{stats(x, i, p.id)}</div></td>;
               })}</tr>
