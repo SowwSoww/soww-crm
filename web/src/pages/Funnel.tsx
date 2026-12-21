@@ -1,3 +1,4 @@
+import SelfNote from '../components/SelfNote';
 import { useEffect, useState } from 'react';
 import { msg } from '../db';
 import { LineChart, Legend, type Bucket } from '../components/Charts';
@@ -23,7 +24,7 @@ export default function Funnel() {
       .catch(e => setErr(msg(e)));
   }, [pFrom, end]);
 
-  const head = (
+  const head = (<>
     <div className="head">
       <h2>Воронка WB</h2>
       <div className="row">
@@ -31,7 +32,8 @@ export default function Funnel() {
         <select value={prod} onChange={e => setProd(e.target.value)} aria-label="Товар"><option value="all">Все товары</option>{products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
       </div>
     </div>
-  );
+    <SelfNote from={from} to={end} mp="WB" product={prod} />
+  </>);
   if (err) return <>{head}<p className="err">{err}</p></>;
   if (!funnel) return <>{head}<p className="mut">Загрузка…</p></>;
 
