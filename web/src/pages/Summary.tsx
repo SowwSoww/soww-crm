@@ -141,15 +141,36 @@ function ReportCard({ from, to, title, sales, funnel, products }: { from: string
     fn: fnTotal(funnel, r => r.d >= from && r.d <= to && (!mp || r.mp === mp))
   }));
   const all = rows[2].y;
-  // По товарам: за отчетный период и сравнение, плюс продажи за 7 дней до конца периода
+  // По товарам: продажи, воронка WB, реклама и статус к обычному уровню товара
   const names = new Map(products.map(p => [p.id, p.name]));
+  const bFrom = addDays(from, -7 * Math.max(1, Math.ceil(n / 7))); const bTo = addDays(from, -1); // база: 7 дней до периода
+  const bDays = Math.round((new Date(bTo).getTime() - new Date(bFrom).getTime()) / 86400_000) + 1;
   const ids = [...new Set(sales.filter(r => (r.d >= from && r.d <= to) || (r.d >= pFrom && r.d <= pTo)).map(r => r.product_id))];
-  const byProd = ids.map(id => ({
-    id, name: names.get(id) ?? id,
-    y: total(sales, r => r.product_id === id && r.d >= from && r.d <= to),
-    b: total(sales, r => r.product_id === id && r.d >= pFrom && r.d <= pTo),
-    week: Array.from({ length: 7 }, (_, i) => addDays(to, i - 6)).map(d => total(sales, r => r.product_id === id && r.d === d).amount)
-  })).filter(r => r.y.qty || r.b.qty).sort((a, b) => b.y.amount - a.y.amount || b.b.amount - a.b.amount);
+  const inP = (d: string) => d >= from && d <= to; const inB = (d: string) => d >= pFrom && d <= pTo;
+  const byProd = ids.map(id => {
+    const y = total(sales, r => r.product_id === id && inP(r.d));
+    const b = total(sales, r => r.product_id === id && inB(r.d));
+    const base = total(sales, r => r.product_id === id && r.d >= bFrom && r.d <= bTo).amount / bDays * n;
+    const f = fnTotal(funnel, r => r.product_id === id && inP(r.d));
+    const fb = fnTotal(funnel, r => r.product_id === id && inB(r.d));
+    const wf = fnTotal(funnel, r => r.product_id === id && inP(r.d) && r.mp === 'WB');
+    const wfb = fnTotal(funnel, r => r.product_id === id && inB(r.d) && r.mp === 'WB');
+    const ratio = base ? y.amount / base : y.amount ? 2 : 0;
+    const st = !y.qty && !base ? ['Нет заказов', 'st-off'] : !base ? ['Новые продажи', 'st-up'] : ratio >= 1.15 ? ['Растёт', 'st-up'] : ratio <= 0.75 ? ['Просел', 'st-dn'] : ['Ровно', 'st-eq'];
+    const drr = y.amount ? f.ad_spend / y.amount : null;
+    const flags: string[] = [];
+    if (f.ad_spend > 0 && !y.qty) flags.push('Реклама без заказов');
+    else if (drr != null && drr > 0.3) flags.push('ДРР выше 30%');
+    if (wfb.clicks >= 20 && wf.clicks < wfb.clicks * 0.7) flags.push('Меньше переходов');
+    if (wf.toCart != null && wfb.toCart != null && wfb.clicks >= 20 && wf.toCart < wfb.toCart * 0.75) flags.push('Упала конверсия в корзину');
+    if (wf.toOrder != null && wfb.toOrder != null && wfb.carts >= 5 && wf.toOrder < wfb.toOrder * 0.7) flags.push('Корзины не доходят до заказа');
+    return {
+      id, name: names.get(id) ?? id, y, b, f, fb, wf, wfb, ratio, st, drr, flags,
+      week: Array.from({ length: 7 }, (_, i) => addDays(to, i - 6)).map(d => total(sales, r => r.product_id === id && r.d === d).amount)
+    };
+  }).filter(r => r.y.qty || r.b.qty).sort((a, b) => b.y.amount - a.y.amount || b.b.amount - a.b.amount);
+  const cnt = (c: string) => byProd.filter(r => r.st[1] === c).length;
+  const dd = (a: number, b: number) => b ? <span className={a < b ? 'dn' : 'up'}>{sign(delta(a, b))}</span> : null;
   return (
     <div className="report">
       <div className="rep-head"><b>SOWW · {n > 1 ? `${fmt(from)}–${fmt(to)}` : fmt(from)} · МСК</b><small>{title || wd(from)}{n > 1 ? `, сравнение с ${fmt(pFrom)}–${fmt(pTo)}` : ''}</small></div>
@@ -170,21 +191,30 @@ function ReportCard({ from, to, title, sales, funnel, products }: { from: string
         </tbody>
       </table>
       {byProd.length > 0 && (<>
-        <div className="rep-sub">По товарам{n > 1 ? '' : ', изменение к предыдущему дню'}. Справа продажи за 7 дней по {fmt(to)}</div>
-        <table className="rep-prod">
-          <thead><tr><th>Товар</th><th>Заказы</th><th>Сумма</th><th>Доля</th><th>7 дней</th></tr></thead>
-          <tbody>
-            {byProd.map(r => (
-              <tr key={r.id}>
-                <td>{r.name}</td>
-                <td>{int(r.y.qty)} <span className={r.y.qty < r.b.qty ? 'dn' : 'up'}>{r.b.qty ? sign(delta(r.y.qty, r.b.qty)) : r.y.qty ? 'new' : ''}</span></td>
-                <td>{rub(r.y.amount)} <span className={r.y.amount < r.b.amount ? 'dn' : 'up'}>{r.b.amount ? sign(delta(r.y.amount, r.b.amount)) : ''}</span></td>
-                <td>{all.amount ? pct(r.y.amount / all.amount) : '—'}</td>
-                <td><Bars vals={r.week} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="rep-sub">По товарам{n > 1 ? '' : ', к предыдущему дню'} · <span className="up">растут {cnt('st-up')}</span> · ровно {cnt('st-eq')} · <span className="dn">просели {cnt('st-dn')}</span></div>
+        <div className="pgrid">
+          {byProd.map(r => (
+            <div key={r.id} className={'pc ' + r.st[1]}>
+              <div className="pc-top"><b>{r.name}</b><span className="st">{r.st[0]}</span></div>
+              <div className="pc-main">
+                <div><big>{rub(r.y.amount)}</big> {dd(r.y.amount, r.b.amount)}<small>{int(r.y.qty)} шт {dd(r.y.qty, r.b.qty)} · доля {all.amount ? pct(r.y.amount / all.amount) : '—'}</small></div>
+                <Bars vals={r.week} />
+              </div>
+              <div className="pc-row">
+                <div><small>Переходы</small><b>{int(r.wf.clicks)}</b>{dd(r.wf.clicks, r.wfb.clicks)}</div>
+                <div><small>В корзину</small><b>{pctOr(r.wf.toCart)}</b><i>{int(r.wf.carts)} шт</i></div>
+                <div><small>В заказ</small><b>{pctOr(r.wf.toOrder)}</b><i>{int(r.wf.wbOrders)} шт</i></div>
+              </div>
+              <div className="pc-row">
+                <div><small>Реклама</small><b>{r.f.ad_spend ? rub(r.f.ad_spend) : '—'}</b>{dd(r.f.ad_spend, r.fb.ad_spend)}</div>
+                <div><small>ДРР</small><b className={r.drr != null && r.drr > 0.3 ? 'dn' : ''}>{r.f.ad_spend && r.drr != null ? pctOr(r.drr, 0) : '—'}</b></div>
+                <div><small>CTR рекл.</small><b>{pctOr(r.f.adCtr, 1)}</b></div>
+              </div>
+              {r.flags.length > 0 && <div className="pc-flags">{r.flags.map(x => <span key={x}>{x}</span>)}</div>}
+            </div>
+          ))}
+        </div>
+        <div className="rep-foot">Статус: выручка к среднему за 7 дней до {n > 1 ? 'периода' : 'дня'}. Растёт от +15%, просел от −25%. Воронка по WB, реклама WB и Ozon.</div>
       </>)}
     </div>
   );
