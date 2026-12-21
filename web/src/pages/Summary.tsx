@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { msg } from '../db';
-import { addDays, addMonths, daysInMonth, delta, fnTotal, int, loadFunnel, loadPlanRows, loadProducts, planIn, type PlanRow, loadSales, monthName, monthStart, mskToday, pct, pctOr, rub, sign, total, type Fn, type Product, type Sale } from '../reports';
+import { addDays, addMonths, daysInMonth, delta, fnTotal, int, loadFunnel, loadPlanRows, loadProducts, planIn, type PlanRow, loadSales, loadSelf, type SelfBuy, monthName, monthStart, mskToday, pct, pctOr, rub, sign, total, type Fn, type Product, type Sale } from '../reports';
 
 export default function Summary() {
   const [today, setToday] = useState(mskToday);
@@ -26,12 +26,13 @@ export default function Summary() {
   const [funnel, setFunnel] = useState<Fn[]>([]);
   const [planRows, setPlanRows] = useState<PlanRow[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [selfB, setSelfB] = useState<SelfBuy[]>([]);
   const [err, setErr] = useState('');
 
   useEffect(() => {
     let active = true;
-    Promise.all([loadSales(addMonths(month, -1), today), loadPlanRows(month), loadFunnel(addMonths(month, -1), today), loadProducts()])
-      .then(([s, p, fn, pr]) => { if (!active) return; setSales(s); setPlanRows(p); setFunnel(fn); setProducts(pr); })
+    Promise.all([loadSales(addMonths(month, -1), today), loadPlanRows(month), loadFunnel(addMonths(month, -1), today), loadProducts(), loadSelf(month, today).catch(() => [] as SelfBuy[])])
+      .then(([s, p, fn, pr, sb]) => { if (!active) return; setSales(s); setPlanRows(p); setFunnel(fn); setProducts(pr); setSelfB(sb); })
       .catch(e => { if (active) setErr(msg(e)); });
     return () => { active = false; };
   }, [month, today]);
@@ -99,6 +100,7 @@ export default function Summary() {
       <div className="tiles">
         <div className="tile"><small>Отклонение от плана на дату</small><b className={m.amount - planToDate < 0 ? 'neg' : 'pos'}>{planM ? rub(m.amount - planToDate) : '—'}</b></div>
         <div className="tile"><small>Средний чек</small><b>{rub(m.qty ? m.amount / m.qty : 0)}</b></div>
+        <div className="tile"><small>Самовыкупы, не в выручке</small><b>{selfB.length ? `${int(selfB.reduce((a, r) => a + r.qty, 0))} шт · ${rub(selfB.reduce((a, r) => a + r.amount, 0))}` : '—'}</b></div>
         <div className="tile"><small>К прошлому месяцу</small><b className={m.amount < prev.amount ? 'neg' : 'pos'}>{prev.amount ? sign(delta(m.amount, prev.amount)) : '—'}</b></div>
       </div>
       <div className="tiles">
