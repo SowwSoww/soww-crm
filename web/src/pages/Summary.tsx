@@ -78,6 +78,8 @@ export default function Summary() {
     <>
       <div className="head"><h2>Сводка</h2><span className="mut">{monthName(month)}, данные по {new Date(today).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'Europe/Moscow' })}</span></div>
 
+      {reports.map(rp => <ReportCard key={rp.from + rp.to} {...rp} sales={sales} funnel={funnel} products={products} />)}
+
       <div className="hero2">
         <div className="hero-main">
           <small>Заказы за месяц</small>
@@ -122,7 +124,6 @@ export default function Summary() {
       </table></div>
       <p className="note">Прошлый месяц взят за те же дни, с 1 по {prevTo.slice(8, 10)} число.</p>
 
-      {reports.map(rp => <ReportCard key={rp.from + rp.to} {...rp} sales={sales} funnel={funnel} products={products} />)}
     </>
   );
 }
