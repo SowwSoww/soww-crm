@@ -17,6 +17,7 @@ export default function Sheets() {
   const [err, setErr] = useState('');
 
   const [busy, setBusy] = useState('');
+  const [open, setOpen] = useState<Set<string>>(new Set()); // раскрытые строки: 'лист:номер'
   const load = async () => {
     const { data, error } = await db.from('sheet_reports').select('tab, rows, updated_at');
     if (error) { setErr(msg(error)); return [] as Sheet[]; }
@@ -56,6 +57,34 @@ export default function Sheets() {
   const ncol = used.filter(Boolean).length;
   const head0 = rows.findIndex(r => r.filter(c => String(c).trim()).length >= 3);
 
+  // Структура строк: уровень по отступу в названии, заголовки блоков (WB, Ozon) и итоговые строки КАПСОМ
+  const info = rows.map((r, i) => {
+    const cells = r.map((c, j) => ({ c: String(c ?? ''), j })).filter(x => used[x.j]);
+    const first = cells[0]?.c ?? '';
+    const sp = (first.match(/^\s*/)?.[0].length ?? 0);
+    const title = i !== head0 && cells.slice(1).every(x => !x.c.trim());
+    const caps = !title && sp === 0 && first === first.toUpperCase() && /[A-ZА-ЯЁ]/.test(first);
+    const pct = cells.slice(1).some(x => x.c.trim().endsWith('%')) && /маржинальн|рентабельн/i.test(first);
+    return { cells, first, lvl: sp >= 7 ? 2 : sp >= 2 ? 1 : 0, title, caps, pct };
+  });
+  const key = (i: number) => cur.tab + ':' + i;
+  // Итоговые строки КАПСОМ раскрыты сразу (видно WB / Ozon и самовыкупы справочно), остальные свернуты
+  const isOpen = (i: number) => open.has(key(i)) !== info[i].caps;
+  const hasKids = (i: number) => i > head0 && i + 1 < info.length && !info[i].title && info[i + 1].lvl > info[i].lvl;
+  const parents = info.map((_, i) => i).filter(hasKids);
+  // Строка скрыта, если ее ближайший родитель с меньшим отступом свернут
+  const hidden = info.map((x, i) => {
+    if (i <= head0 || x.lvl === 0) return false;
+    let need = x.lvl;
+    for (let k = i - 1; k > head0; k--) {
+      if (info[k].lvl < need) { if (!isOpen(k)) return true; need = info[k].lvl; if (need === 0) break; }
+    }
+    return false;
+  });
+  const toggle = (i: number) => setOpen(o => { const n = new Set(o); n.has(key(i)) ? n.delete(key(i)) : n.add(key(i)); return n; });
+  const allOpen = parents.length > 0 && parents.every(isOpen);
+  const setAll = (v: boolean) => setOpen(o => { const n = new Set(o); parents.forEach(i => (v !== info[i].caps) ? n.add(key(i)) : n.delete(key(i))); return n; });
+
   return (
     <>
       <div className="head">
@@ -64,20 +93,24 @@ export default function Sheets() {
       </div>
       {busy && <p className="ok">{busy}</p>}
       {err && <p className="err">{err}</p>}
-      <p className="note">Обновлено {new Date(cur.updated_at).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}. Цифры как в Google таблице, править их нужно там. Обновляются по кнопке «Обновить из таблицы» или из меню CRM в самой таблице.</p>
+      <div className="row sh-bar">
+        <p className="note">Обновлено {new Date(cur.updated_at).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}. Цифры как в Google таблице, править их нужно там. Строки со стрелкой раскрываются кликом.</p>
+        {parents.length > 0 && <button onClick={() => setAll(!allOpen)}>{allOpen ? 'Свернуть всё' : 'Развернуть всё'}</button>}
+      </div>
       <div className="tw tall"><table className="tbl sheet">
         <tbody>
-          {rows.map((r, i) => {
-            const cells = r.map((c, j) => ({ c: String(c ?? ''), j })).filter(x => used[x.j]);
-            const first = cells[0]?.c ?? '';
-            const sub = /^\s{2,}/.test(first);
-            const title = cells.slice(1).every(x => !x.c.trim());
+          {info.map((x, i) => {
+            if (hidden[i]) return null;
             const isHead = i === head0;
-            const bold = !sub && !title && first === first.toUpperCase() && /[A-ZА-ЯЁ]/.test(first);
+            const kids = hasKids(i);
+            const cls = [isHead ? 'sh-head' : '', x.title && !isHead ? 'sh-t' : '', x.caps ? 'sh-cap' : '', 'sh-l' + x.lvl, kids ? 'sh-p' : '', x.pct ? 'sh-pct' : ''].join(' ');
             return (
-              <tr key={i} className={(isHead ? 'sh-head' : '') + (bold ? ' sh-b' : '') + (title && !isHead ? ' sh-t' : '')}>
-                {title && !isHead ? <td colSpan={ncol} className="sh-wrap">{first.trim()}</td> : cells.map(({ c, j }, k) => (
-                  <td key={j} className={(k > 0 && isNum(c) ? 'num' : '') + (k > 0 && isNeg(c) ? ' neg' : '')} style={k === 0 && sub ? { paddingLeft: 28 } : undefined}>{k === 0 ? c.trim() : c}</td>
+              <tr key={i} className={cls} onClick={kids ? () => toggle(i) : undefined}>
+                {x.title && !isHead ? <td colSpan={ncol} className="sh-wrap">{x.first.trim()}</td> : x.cells.map(({ c, j }, k) => (
+                  <td key={j} className={(k > 0 && isNum(c) ? 'num' : '') + (k > 0 && isNeg(c) ? ' neg' : '') + (k > 0 && (x.caps || /^маржа/i.test(x.first.trim())) && isNum(c) && !isNeg(c) && c.trim() !== '–' ? ' pos' : '')}
+                    style={k === 0 ? { paddingLeft: 12 + x.lvl * 18 } : undefined}>
+                    {k === 0 ? <>{kids ? <span className="sh-arr">{isOpen(i) ? '▾' : '▸'}</span> : null}{c.trim()}</> : c}
+                  </td>
                 ))}
               </tr>
             );
