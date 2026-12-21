@@ -1,3 +1,4 @@
+import SelfNote from '../components/SelfNote';
 import { useEffect, useState } from 'react';
 import { msg } from '../db';
 import { addDays, addMonths, daysInMonth, delta, fnTotal, int, loadFunnel, loadPlanRows, loadProducts, planIn, type PlanRow, loadSales, loadSelf, type SelfBuy, monthName, monthStart, mskToday, pct, pctOr, rub, sign, total, type Fn, type Product, type Sale } from '../reports';
@@ -193,6 +194,7 @@ function ReportCard({ from, to, title, sales, funnel, products }: { from: string
           ))}
         </tbody>
       </table>
+      <SelfNote from={from} to={to} />
       {byProd.length > 0 && (<>
         <div className="rep-sub">По товарам{n > 1 ? '' : ', к предыдущему дню'} · <span className="up">растут {cnt('st-up')}</span> · ровно {cnt('st-eq')} · <span className="dn">просели {cnt('st-dn')}</span></div>
         <table className="rep-prod">
