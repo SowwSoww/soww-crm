@@ -321,3 +321,13 @@ label input, label select { color: var(--ink); }
 .ab-t input[type=date] { width: 130px; }
 .ab-res { width: 100%; min-width: 140px; }
 .ab-few { font-style: normal; font-size: 10px; color: #b45309; margin-left: 4px; }
+
+/* Стили обложек столбцами */
+.ab-wh { min-width: 170px; vertical-align: top; }
+.ab-wh small { display: block; font-weight: 400; color: var(--mut); font-size: 11px; margin-top: 3px; }
+.ab-name { font-weight: 700; width: 100%; margin-bottom: 4px; }
+.ab-cell { display: flex; gap: 8px; align-items: center; }
+.ab-st { display: grid; gap: 1px; font-size: 13px; }
+.ab-st small { color: var(--mut); font-size: 11px; }
+.ab-st .pos, .ab-st .neg { font-size: 11px; }
+.ab-t tr.ab-tot td { background: var(--card); }
