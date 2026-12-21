@@ -22,15 +22,23 @@ export async function loadSales(from: string, to: string): Promise<Sale[]> {
   const { data, error } = await db.rpc('sales_daily', { p_from: from, p_to: to });
   if (error) throw error;
   const rows = ((data ?? []) as Sale[]).map(r => ({ ...r, qty: Number(r.qty), amount: Number(r.amount), cancelled: Number(r.cancelled) }));
-  // Самовыкупы вычитаем из заказов: в отчетах только настоящие продажи, самовыкупы показываем отдельно
-  const self = await loadSelf(from, to).catch(() => [] as SelfBuy[]);
+  // Самовыкупы вычитаем из заказов: в отчетах только настоящие продажи, самовыкупы показываем отдельно.
+  // Строка «за месяц» (из финотчета, без дат) раскладывается поровну на все дни месяца.
+  const self = await loadSelf(monthStart(from), to).catch(() => [] as SelfBuy[]);
   for (const s of self) {
+    if (s.whole_month) {
+      const dim = daysInMonth(s.date), m = s.date.slice(0, 7);
+      for (const r of rows.filter(r => r.d.slice(0, 7) === m && r.mp === s.mp && r.product_id === s.product_id)) {
+        r.qty = Math.max(0, r.qty - s.qty / dim); r.amount = Math.max(0, r.amount - s.amount / dim);
+      }
+      continue;
+    }
     const r = rows.find(r => r.d === s.date && r.mp === s.mp && r.product_id === s.product_id);
     if (r) { r.qty = Math.max(0, r.qty - s.qty); r.amount = Math.max(0, r.amount - s.amount); }
   }
   return rows;
 }
-export interface SelfBuy { id: number; date: string; product_id: string; mp: string; qty: number; amount: number; note: string | null }
+export interface SelfBuy { id: number; date: string; product_id: string; mp: string; qty: number; amount: number; note: string | null; whole_month: boolean }
 export async function loadSelf(from: string, to: string): Promise<SelfBuy[]> {
   const { data, error } = await db.from('self_buyouts').select('*').gte('date', from).lte('date', to).order('date', { ascending: false });
   if (error) throw error;
