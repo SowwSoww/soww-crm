@@ -351,3 +351,7 @@ label input, label select { color: var(--ink); }
 .report .selfnote { background: #2a1f0f; border-color: #5a4220; color: #ffcf80; margin: 8px 0 0; }
 .report .selfnote span, .report .selfnote small { color: #c9a46a; }
 .report .selfnote a { display: none; }
+
+.ab-dates { display: grid; gap: 4px; }
+.ab-dates label { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 400; color: var(--mut); }
+.ab-dates input { margin: 0 !important; }
