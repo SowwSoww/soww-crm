@@ -1,3 +1,4 @@
+import SelfNote from '../components/SelfNote';
 import { useEffect, useState } from 'react';
 import { db, msg } from '../db';
 import { addDays, fnTotal, int, loadFunnel, loadProducts, loadSales, mskToday, pctOr, rub, total, type Fn, type Product, type Sale } from '../reports';
@@ -54,7 +55,7 @@ export default function Dynamics() {
   }, [loadFrom, today]);
 
   const metric = METRICS.find(m => m.id === mid)!;
-  const head = (
+  const head = (<>
     <div className="head">
       <h2>Динамика товаров</h2>
       <div className="row">
@@ -66,7 +67,8 @@ export default function Dynamics() {
         <select value={mp} onChange={e => setMp(e.target.value as 'all')} aria-label="Маркетплейс"><option value="all">WB + Ozon</option><option value="WB">WB</option><option value="Ozon">Ozon</option></select>
       </div>
     </div>
-  );
+    <SelfNote from={start} to={end} mp={mp} />
+  </>);
   const chips = (
     <div className="chips">{METRICS.map(m => <button key={m.id} aria-pressed={m.id === mid} onClick={() => setMid(m.id)}>{m.t}</button>)}</div>
   );
