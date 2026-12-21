@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { msg } from '../db';
+import { LineChart, Legend, type Bucket } from '../components/Charts';
 import { addDays, fnTotal, int, loadFunnel, loadProducts, loadSales, mskToday, pctOr, rub, total, type Fn, type Product, type Sale } from '../reports';
 
 // Воронка WB по товарам: переходы, корзины, заказы, выкупы и реклама за период и сравнение с предыдущим таким же периодом
@@ -53,6 +54,20 @@ export default function Funnel() {
     { t: 'Выкупили', v: cur.buyouts, p: prev.buyouts, c: cur.buyoutRate, pc: prev.buyoutRate }
   ];
   const top = Math.max(cur.clicks, 1);
+  const pid = prod === 'all' ? undefined : prod;
+  const dayB: Bucket[] = Array.from({ length: days }, (_, i) => addDays(from, i)).map(d => ({ from: d, to: d, label: dm(d) }));
+  const daily = dayB.map(b => wb(b.from, b.to, pid));
+  const cntS = [
+    { id: 'c', name: 'Переходы', color: '#3b82f6', vals: daily.map(x => x.clicks || null) },
+    { id: 'k', name: 'Корзины', color: '#f59e0b', vals: daily.map(x => x.carts || null) },
+    { id: 'o', name: 'Заказы', color: '#00a86b', vals: daily.map(x => x.wbOrders || null) },
+    { id: 'b', name: 'Выкупы', color: '#8b5cf6', vals: daily.map(x => x.buyouts || null) }
+  ];
+  const cvS = [
+    { id: 'tc', name: 'В корзину', color: '#f59e0b', vals: daily.map(x => x.toCart) },
+    { id: 'to', name: 'В заказ', color: '#00a86b', vals: daily.map(x => x.toOrder) },
+    { id: 'ctr', name: 'CTR рекламы', color: '#ef4444', vals: daily.map(x => x.adCtr) }
+  ];
 
   return (
     <>
@@ -73,6 +88,17 @@ export default function Funnel() {
         <div className="tile"><small>Расход на рекламу WB</small><b>{rub(cur.ad_spend)}</b><D a={cur.ad_spend} b={prev.ad_spend} inv /></div>
         <div className="tile"><small>ДРР WB</small><b>{pctOr(cur.drr, 1)}</b><small>было {pctOr(prev.drr, 1)}</small></div>
         <div className="tile"><small>CTR рекламы</small><b>{pctOr(cur.adCtr, 1)}</b><small>было {pctOr(prev.adCtr, 1)}</small></div>
+      </div>
+
+      <div className="card chart-card">
+        <h4>Переходы, корзины и заказы по дням</h4>
+        <LineChart buckets={dayB} series={cntS} fmt={int} />
+        <Legend series={cntS} />
+      </div>
+      <div className="card chart-card">
+        <h4>Конверсии и CTR рекламы по дням</h4>
+        <LineChart buckets={dayB} series={cvS} fmt={n => pctOr(n, 1)} />
+        <Legend series={cvS} />
       </div>
 
       <h4 className="sec">По товарам</h4>
