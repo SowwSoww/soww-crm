@@ -2,7 +2,7 @@ import SelfNote from '../components/SelfNote';
 import { useEffect, useState } from 'react';
 import { db, msg } from '../db';
 import { useSession } from '../session';
-import { addDays, addMonths, daysInMonth, fnTotal, int, loadFunnel, loadPlanRows, loadProducts, planIn, type PlanRow, loadSales, monthName, monthStart, mskToday, pct, pctOr, rub, total, type Fn, type Product, type Sale } from '../reports';
+import { addDays, addMonths, daysInMonth, fnTotal, int, loadFunnel, loadPlanRows, loadProducts, planIn, type PlanRow, loadSales, loadSelf, type SelfBuy, monthName, monthStart, mskToday, pct, pctOr, rub, total, type Fn, type Product, type Sale } from '../reports';
 
 export default function PlanFact() {
   const { level } = useSession();
@@ -16,6 +16,7 @@ export default function PlanFact() {
   const [prodF, setProdF] = useState('all');
   const [planRows, setPlanRows] = useState<PlanRow[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [selfB, setSelfB] = useState<SelfBuy[]>([]);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [err, setErr] = useState('');
   const [saved, setSaved] = useState('');
@@ -23,8 +24,8 @@ export default function PlanFact() {
   useEffect(() => {
     setSales(null);
     const end = addDays(addMonths(month, 1), -1);
-    Promise.all([loadSales(month, end), loadPlanRows(month), loadProducts(), loadFunnel(month, end)])
-      .then(([s, p, pr, fn]) => { setSales(s); setPlanRows(p); setProducts(pr); setFunnel(fn); setDraft({}); })
+    Promise.all([loadSales(month, end), loadPlanRows(month), loadProducts(), loadFunnel(month, end), loadSelf(month, end).catch(() => [] as SelfBuy[])])
+      .then(([s, p, pr, fn, sb]) => { setSales(s); setPlanRows(p); setProducts(pr); setFunnel(fn); setSelfB(sb); setDraft({}); })
       .catch(e => setErr(msg(e)));
   }, [month]);
 
@@ -44,6 +45,12 @@ export default function PlanFact() {
   };
 
   const dim = daysInMonth(month);
+  // Самовыкупы за отрезок: строки «весь месяц» делим поровну по дням
+  const selfIn = (a: string, b: string) => selfB.reduce((acc, s) => {
+    if ((mpF !== 'all' && s.mp !== mpF) || (prodF !== 'all' && s.product_id !== prodF)) return acc;
+    const n = s.whole_month ? Math.max(0, Math.round((Date.parse(b < addDays(addMonths(s.date, 1), -1) ? b : addDays(addMonths(s.date, 1), -1)) - Date.parse(a > s.date ? a : s.date)) / 86400_000) + 1) / daysInMonth(s.date) : (s.date >= a && s.date <= b ? 1 : 0);
+    return { qty: acc.qty + s.qty * n, amount: acc.amount + s.amount * n };
+  }, { qty: 0, amount: 0 });
   const plan: Record<string, number> = {};
   for (const r of planRows) plan[r.product_id] = (plan[r.product_id] ?? 0) + r.amount;
   const daily = new Set(planRows.filter(r => r.mp !== '*').map(r => r.product_id)); // у этих товаров план по дням из таблицы
@@ -97,9 +104,9 @@ export default function PlanFact() {
 
         <div className="tw tall"><table className="tbl big">
           <thead>
-            <tr className="grp-row"><th></th><th colSpan={6}>Заказы</th><th colSpan={6}>Реклама</th><th>Цена</th></tr>
+            <tr className="grp-row"><th></th><th colSpan={7}>Заказы</th><th colSpan={6}>Реклама</th><th>Цена</th></tr>
             <tr><th>{view === 'day' ? 'День' : 'Неделя'}</th>
-              <th className="num">План</th><th className="num">Факт</th><th className="num">Шт</th><th className="num">% плана</th><th className="num">С начала мес.</th><th className="num">Откл.</th>
+              <th className="num">План</th><th className="num">Факт</th><th className="num">Шт</th><th className="num">Самовыкупы</th><th className="num">% плана</th><th className="num">С начала мес.</th><th className="num">Откл.</th>
               <th className="num">Показы</th><th className="num">Клики</th><th className="num">CTR</th><th className="num">Расход</th><th className="num">ДРР</th><th className="num">Стоим. заказа</th>
               <th className="num">СПП</th></tr>
           </thead>
@@ -107,7 +114,7 @@ export default function PlanFact() {
             {lines.map(l => {
               const okS = (r: Sale) => r.d >= l.from && r.d <= l.to && (mpF === 'all' || r.mp === mpF) && (prodF === 'all' || r.product_id === prodF);
               const okF = (r: Fn) => r.d >= l.from && r.d <= l.to && (mpF === 'all' || r.mp === mpF) && (prodF === 'all' || r.product_id === prodF);
-              const t = total(sales, okS); const fn = fnTotal(funnel, okF);
+              const t = total(sales, okS); const fn = fnTotal(funnel, okF); const sb = selfIn(l.from, l.to);
               const f = t.amount;
               const p = planIn(planRows, l.from, l.to, r => (prodF === 'all' || r.product_id === prodF) && (mpF === 'all' || r.mp === mpF));
               const future = l.from > today;
@@ -117,6 +124,7 @@ export default function PlanFact() {
                 <tr key={l.from} className={(future ? 'dim ' : '') + (l.from <= today && today <= l.to ? 'now' : '')}>
                   <td>{l.label}</td>
                   <td className="num">{p ? rub(p) : '—'}</td><td className="num b">{e(rub(f))}</td><td className="num">{e(int(t.qty))}</td>
+                  <td className="num" style={{ color: "#b45309" }}>{!future && sb.amount ? `${int(sb.qty)} шт · ${rub(sb.amount)}` : ''}</td>
                   <td className={'num ' + (!future && p ? (f < p ? 'neg' : 'pos') : '')}>{!future && p ? pct(f / p) : ''}</td>
                   <td className="num">{e(rub(cumF))}</td>
                   <td className={'num ' + (!future && cumP ? (cumF < cumP ? 'neg' : 'pos') : '')}>{!future && cumP ? rub(cumF - cumP) : ''}</td>
