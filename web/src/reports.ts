@@ -21,7 +21,20 @@ export const sign = (n: number) => (n > 0 ? '+' : '') + Math.round(n * 100) + '%
 export async function loadSales(from: string, to: string): Promise<Sale[]> {
   const { data, error } = await db.rpc('sales_daily', { p_from: from, p_to: to });
   if (error) throw error;
-  return ((data ?? []) as Sale[]).map(r => ({ ...r, qty: Number(r.qty), amount: Number(r.amount), cancelled: Number(r.cancelled) }));
+  const rows = ((data ?? []) as Sale[]).map(r => ({ ...r, qty: Number(r.qty), amount: Number(r.amount), cancelled: Number(r.cancelled) }));
+  // Самовыкупы вычитаем из заказов: в отчетах только настоящие продажи, самовыкупы показываем отдельно
+  const self = await loadSelf(from, to).catch(() => [] as SelfBuy[]);
+  for (const s of self) {
+    const r = rows.find(r => r.d === s.date && r.mp === s.mp && r.product_id === s.product_id);
+    if (r) { r.qty = Math.max(0, r.qty - s.qty); r.amount = Math.max(0, r.amount - s.amount); }
+  }
+  return rows;
+}
+export interface SelfBuy { id: number; date: string; product_id: string; mp: string; qty: number; amount: number; note: string | null }
+export async function loadSelf(from: string, to: string): Promise<SelfBuy[]> {
+  const { data, error } = await db.from('self_buyouts').select('*').gte('date', from).lte('date', to).order('date', { ascending: false });
+  if (error) throw error;
+  return ((data ?? []) as SelfBuy[]).map(r => ({ ...r, qty: Number(r.qty), amount: Number(r.amount) }));
 }
 export async function loadProducts(): Promise<Product[]> {
   const { data, error } = await db.from('products').select('id, name, is_active').order('name');
