@@ -20,10 +20,16 @@ function parse(rows: string[][]) {
   const col = (n: string) => head.findIndex(c => c.startsWith(n));
   const ix = { name: col('Товар'), mp: col('МП'), price: col('Цена, ₽'), cost: col('Себестоимость'), comm: col('Комиссия'), acq: col('Эквайринг'), log: col('Логистика'), other: col('Прочие'), drr: col('ДРР') };
   const list: Row[] = [];
+  // Колонка МП в таблице скрыта: площадку берем из строк-разделителей WB / OZ / YM
+  const SEC: Record<string, string> = { WB: 'WB', OZ: 'Ozon', YM: 'ЯМ FBY' };
+  let sec = '';
   for (const r0 of rows) {
-    const r = txt(r0); const mp = r[ix.mp];
-    if (ix.mp < 0 || !mp || !/^(WB|Ozon|ЯМ)/.test(mp) || !r[ix.name] || !r[ix.price]?.includes('₽')) continue;
-    list.push({ name: r[ix.name], mp, price: num(r[ix.price]), cost: num(r[ix.cost]), comm: num(r[ix.comm]), acq: num(r[ix.acq]), log: num(r[ix.log]), other: num(r[ix.other]), drr: num(r[ix.drr]) });
+    const r = txt(r0); const nm = r[ix.name];
+    if (!nm) continue;
+    if (SEC[nm] && r[ix.price] === 'Цена, ₽') { sec = SEC[nm]; continue; }
+    const mp = ix.mp >= 0 && r[ix.mp] ? r[ix.mp] : sec;
+    if (!mp || !r[ix.price]?.includes('₽') || r[ix.price] === 'Цена, ₽') continue;
+    list.push({ name: nm, mp, price: num(r[ix.price]), cost: num(r[ix.cost]), comm: num(r[ix.comm]), acq: num(r[ix.acq]), log: num(r[ix.log]), other: num(r[ix.other]), drr: num(r[ix.drr]) });
   }
   return { list, target: param('Целевая маржа'), tax: param('Налог УСН') };
 }
