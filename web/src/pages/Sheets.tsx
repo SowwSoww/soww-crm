@@ -20,7 +20,7 @@ export default function Sheets() {
   const load = async () => {
     const { data, error } = await db.from('sheet_reports').select('tab, rows, updated_at');
     if (error) { setErr(msg(error)); return [] as Sheet[]; }
-    const list = (data ?? []) as Sheet[];
+    const list = ((data ?? []) as Sheet[]).filter(s => s.tab !== 'Юнит-экономика'); // юнитка живет в своем разделе
     list.sort((a, b) => (ORDER.indexOf(a.tab) + 99) % 99 - (ORDER.indexOf(b.tab) + 99) % 99);
     setSheets(list);
     if (list.length && !list.some(s => s.tab === 'P&L')) setTab(list[0].tab);
@@ -43,7 +43,7 @@ export default function Sheets() {
   };
   const btn = <button className="cta" disabled={!!busy} onClick={refresh}>{busy ? 'Обновляю…' : '↻ Обновить из таблицы'}</button>;
 
-  const head = <div className="head"><h2>P&L из таблицы</h2>{btn}</div>;
+  const head = <div className="head"><h2>P&L, Баланс, ДДС</h2>{btn}</div>;
   if (err && !sheets) return <>{head}<p className="err">{err}</p></>;
   if (!sheets) return <>{head}<p className="mut">Загрузка…</p></>;
   if (!sheets.length) return <>{head}{busy && <p className="ok">{busy}</p>}{err && <p className="err">{err}</p>}<div className="card empty"><h4>Листы еще не пришли</h4><p className="mut">Нажми «Обновить из таблицы». Кнопка работает из браузера, где ты вошла в Google аккаунт владельца таблицы.</p></div></>;
@@ -59,7 +59,7 @@ export default function Sheets() {
   return (
     <>
       <div className="head">
-        <h2>P&L из таблицы</h2>
+        <h2>P&L, Баланс, ДДС</h2>
         <div className="row"><div className="seg">{sheets.map(s => <button key={s.tab} aria-pressed={s.tab === cur.tab} onClick={() => setTab(s.tab)}>{s.tab}</button>)}</div>{btn}</div>
       </div>
       {busy && <p className="ok">{busy}</p>}
