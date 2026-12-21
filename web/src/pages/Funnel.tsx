@@ -90,10 +90,17 @@ export default function Funnel() {
         <div className="tile"><small>CTR рекламы</small><b>{pctOr(cur.adCtr, 1)}</b><small>было {pctOr(prev.adCtr, 1)}</small></div>
       </div>
 
-      <div className="card chart-card">
-        <h4>Переходы, корзины и заказы по дням</h4>
-        <LineChart buckets={dayB} series={cntS} fmt={int} />
-        <Legend series={cntS} />
+      <div className="ab-grid">
+        <div className="card chart-card">
+          <h4>Переходы и корзины по дням</h4>
+          <LineChart buckets={dayB} series={cntS.slice(0, 2)} fmt={int} height={300} />
+          <Legend series={cntS.slice(0, 2)} />
+        </div>
+        <div className="card chart-card">
+          <h4>Заказы и выкупы по дням</h4>
+          <LineChart buckets={dayB} series={cntS.slice(2)} fmt={int} height={300} />
+          <Legend series={cntS.slice(2)} />
+        </div>
       </div>
       <div className="card chart-card">
         <h4>Конверсии и CTR рекламы по дням</h4>
