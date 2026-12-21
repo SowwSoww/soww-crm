@@ -53,6 +53,7 @@ export default function Sheets() {
   const rows = cur.rows.filter(r => r.some(c => String(c).trim()));
   const width = Math.max(...rows.map(r => r.length), 0);
   const used = Array.from({ length: width }, (_, i) => rows.some(r => String(r[i] ?? '').trim()));
+  const ncol = used.filter(Boolean).length;
   const head0 = rows.findIndex(r => r.filter(c => String(c).trim()).length >= 3);
 
   return (
@@ -75,7 +76,7 @@ export default function Sheets() {
             const bold = !sub && !title && first === first.toUpperCase() && /[A-ZА-ЯЁ]/.test(first);
             return (
               <tr key={i} className={(isHead ? 'sh-head' : '') + (bold ? ' sh-b' : '') + (title && !isHead ? ' sh-t' : '')}>
-                {cells.map(({ c, j }, k) => (
+                {title && !isHead ? <td colSpan={ncol} className="sh-wrap">{first.trim()}</td> : cells.map(({ c, j }, k) => (
                   <td key={j} className={(k > 0 && isNum(c) ? 'num' : '') + (k > 0 && isNeg(c) ? ' neg' : '')} style={k === 0 && sub ? { paddingLeft: 28 } : undefined}>{k === 0 ? c.trim() : c}</td>
                 ))}
               </tr>
