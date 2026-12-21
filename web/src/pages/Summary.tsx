@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { msg } from '../db';
-import { addDays, addMonths, daysInMonth, delta, fnTotal, int, loadFunnel, loadPlanRows, planIn, type PlanRow, loadSales, monthName, monthStart, mskToday, pct, pctOr, rub, sign, total, type Fn, type Sale } from '../reports';
+import { addDays, addMonths, daysInMonth, delta, fnTotal, int, loadFunnel, loadPlanRows, loadProducts, planIn, type PlanRow, loadSales, monthName, monthStart, mskToday, pct, pctOr, rub, sign, total, type Fn, type Product, type Sale } from '../reports';
 
 export default function Summary() {
   const [today, setToday] = useState(mskToday);
@@ -25,12 +25,13 @@ export default function Summary() {
   const [sales, setSales] = useState<Sale[] | null>(null);
   const [funnel, setFunnel] = useState<Fn[]>([]);
   const [planRows, setPlanRows] = useState<PlanRow[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
   const [err, setErr] = useState('');
 
   useEffect(() => {
     let active = true;
-    Promise.all([loadSales(addMonths(month, -1), today), loadPlanRows(month), loadFunnel(addMonths(month, -1), today)])
-      .then(([s, p, fn]) => { if (!active) return; setSales(s); setPlanRows(p); setFunnel(fn); })
+    Promise.all([loadSales(addMonths(month, -1), today), loadPlanRows(month), loadFunnel(addMonths(month, -1), today), loadProducts()])
+      .then(([s, p, fn, pr]) => { if (!active) return; setSales(s); setPlanRows(p); setFunnel(fn); setProducts(pr); })
       .catch(e => { if (active) setErr(msg(e)); });
     return () => { active = false; };
   }, [month, today]);
@@ -121,13 +122,13 @@ export default function Summary() {
       </table></div>
       <p className="note">Прошлый месяц взят за те же дни, с 1 по {prevTo.slice(8, 10)} число.</p>
 
-      {reports.map(rp => <ReportCard key={rp.from + rp.to} {...rp} sales={sales} funnel={funnel} />)}
+      {reports.map(rp => <ReportCard key={rp.from + rp.to} {...rp} sales={sales} funnel={funnel} products={products} />)}
     </>
   );
 }
 
 // Темная карточка отчета для скриншота. Сравнение с таким же периодом прямо перед ним.
-function ReportCard({ from, to, title, sales, funnel }: { from: string; to: string; title: string; sales: Sale[]; funnel: Fn[] }) {
+function ReportCard({ from, to, title, sales, funnel, products }: { from: string; to: string; title: string; sales: Sale[]; funnel: Fn[]; products: Product[] }) {
   const n = Math.round((new Date(to).getTime() - new Date(from).getTime()) / 86400_000) + 1;
   // Один день сравниваем с предыдущим днем, выходные с прошлыми выходными
   const pFrom = n > 1 ? addDays(from, -7) : addDays(from, -1); const pTo = n > 1 ? addDays(to, -7) : addDays(from, -1);
@@ -140,6 +141,15 @@ function ReportCard({ from, to, title, sales, funnel }: { from: string; to: stri
     fn: fnTotal(funnel, r => r.d >= from && r.d <= to && (!mp || r.mp === mp))
   }));
   const all = rows[2].y;
+  // По товарам: за отчетный период и сравнение, плюс продажи за 7 дней до конца периода
+  const names = new Map(products.map(p => [p.id, p.name]));
+  const ids = [...new Set(sales.filter(r => (r.d >= from && r.d <= to) || (r.d >= pFrom && r.d <= pTo)).map(r => r.product_id))];
+  const byProd = ids.map(id => ({
+    id, name: names.get(id) ?? id,
+    y: total(sales, r => r.product_id === id && r.d >= from && r.d <= to),
+    b: total(sales, r => r.product_id === id && r.d >= pFrom && r.d <= pTo),
+    week: Array.from({ length: 7 }, (_, i) => addDays(to, i - 6)).map(d => total(sales, r => r.product_id === id && r.d === d).amount)
+  })).filter(r => r.y.qty || r.b.qty).sort((a, b) => b.y.amount - a.y.amount || b.b.amount - a.b.amount);
   return (
     <div className="report">
       <div className="rep-head"><b>SOWW · {n > 1 ? `${fmt(from)}–${fmt(to)}` : fmt(from)} · МСК</b><small>{title || wd(from)}{n > 1 ? `, сравнение с ${fmt(pFrom)}–${fmt(pTo)}` : ''}</small></div>
@@ -159,6 +169,33 @@ function ReportCard({ from, to, title, sales, funnel }: { from: string; to: stri
           ))}
         </tbody>
       </table>
+      {byProd.length > 0 && (<>
+        <div className="rep-sub">По товарам{n > 1 ? '' : ', изменение к предыдущему дню'}. Справа продажи за 7 дней по {fmt(to)}</div>
+        <table className="rep-prod">
+          <thead><tr><th>Товар</th><th>Заказы</th><th>Сумма</th><th>Доля</th><th>7 дней</th></tr></thead>
+          <tbody>
+            {byProd.map(r => (
+              <tr key={r.id}>
+                <td>{r.name}</td>
+                <td>{int(r.y.qty)} <span className={r.y.qty < r.b.qty ? 'dn' : 'up'}>{r.b.qty ? sign(delta(r.y.qty, r.b.qty)) : r.y.qty ? 'new' : ''}</span></td>
+                <td>{rub(r.y.amount)} <span className={r.y.amount < r.b.amount ? 'dn' : 'up'}>{r.b.amount ? sign(delta(r.y.amount, r.b.amount)) : ''}</span></td>
+                <td>{all.amount ? pct(r.y.amount / all.amount) : '—'}</td>
+                <td><Bars vals={r.week} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </>)}
     </div>
+  );
+}
+
+// Мини-столбики продаж за 7 дней, последний день выделен
+function Bars({ vals }: { vals: number[] }) {
+  const max = Math.max(...vals, 1);
+  return (
+    <svg viewBox="0 0 84 22" className="rep-bars" aria-hidden="true">
+      {vals.map((v, i) => <rect key={i} x={i * 12} y={22 - Math.max(v / max * 22, v ? 2 : 1)} width="9" height={Math.max(v / max * 22, v ? 2 : 1)} rx="1.5" fill={i === vals.length - 1 ? '#ffe14d' : v ? '#3fd49a' : '#333'} />)}
+    </svg>
   );
 }
