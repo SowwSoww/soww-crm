@@ -1,25 +1,44 @@
 import { useEffect, useState } from 'react';
-import { msg } from '../db';
-import { addDays, int, loadProducts, loadSales, mskToday, rub, type Product, type Sale } from '../reports';
+import { db, msg } from '../db';
+import { addDays, fnTotal, int, loadFunnel, loadProducts, loadSales, mskToday, pctOr, rub, total, type Fn, type Product, type Sale } from '../reports';
+import { LineChart, Legend, Spark, StackChart, short, type Bucket, type Series } from '../components/Charts';
 
-// Динамика продаж по товарам: общий график, карточки товаров со спарклайнами и тепловая таблица по неделям
+// Динамика по товарам: заказы, воронка, реклама и позиции в поиске по неделям или дням
 const COLORS = ['#00a86b', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#14b8a6', '#ec4899', '#64748b', '#84cc16', '#0ea5e9'];
 const monday = (d: string) => addDays(d, -((new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7));
 const dm = (d: string) => d.slice(8, 10) + '.' + d.slice(5, 7);
-const short = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' млн' : n >= 1e3 ? Math.round(n / 1e3) + ' тыс' : String(Math.round(n)));
-const chg = (a: number, b: number) => (b ? (a - b) / b : a ? 1 : 0);
+type Pos = { date: string; product_id: string; query: string; position: number };
+type Agg = { amount: number; qty: number; f: ReturnType<typeof fnTotal>; pos: number | null };
+type Kind = 'sum' | 'ratio' | 'pos';
+type Metric = { id: string; t: string; kind: Kind; v: (a: Agg) => number | null; fmt: (n: number) => string; cell?: (n: number) => string; note?: string };
 
-type Bucket = { from: string; to: string; label: string };
+const pct1 = (n: number) => pctOr(n, 1);
+const METRICS: Metric[] = [
+  { id: 'amount', t: 'Заказы, ₽', kind: 'sum', v: a => a.amount, fmt: rub, cell: short },
+  { id: 'qty', t: 'Заказы, шт', kind: 'sum', v: a => a.qty, fmt: n => int(n) + ' шт', cell: int },
+  { id: 'clicks', t: 'Переходы в карточку', kind: 'sum', v: a => a.f.clicks, fmt: int, note: 'Только WB, Ozon не отдает переходы без Premium.' },
+  { id: 'carts', t: 'Корзины', kind: 'sum', v: a => a.f.carts, fmt: int, note: 'Только WB.' },
+  { id: 'toCart', t: 'Конверсия в корзину', kind: 'ratio', v: a => a.f.toCart, fmt: pct1, note: 'Корзины ÷ переходы, только WB.' },
+  { id: 'toOrder', t: 'Конверсия в заказ', kind: 'ratio', v: a => a.f.toOrder, fmt: pct1, note: 'Заказы ÷ корзины, как в кабинете WB.' },
+  { id: 'buyouts', t: 'Выкупы, шт', kind: 'sum', v: a => a.f.buyouts, fmt: int, note: 'По дате заказа, за последние две недели неполные.' },
+  { id: 'buyoutRate', t: '% выкупа', kind: 'ratio', v: a => a.f.buyoutRate, fmt: n => pctOr(n), note: 'Выкупы ÷ (выкупы + отмены), WB.' },
+  { id: 'adCtr', t: 'CTR рекламы', kind: 'ratio', v: a => a.f.adCtr, fmt: pct1, note: 'Клики ÷ показы рекламных кампаний WB и Ozon.' },
+  { id: 'spend', t: 'Расход на рекламу', kind: 'sum', v: a => a.f.ad_spend, fmt: rub, cell: short },
+  { id: 'drr', t: 'ДРР', kind: 'ratio', v: a => (a.amount && a.f.ad_spend ? a.f.ad_spend / a.amount : null), fmt: pct1, note: 'Расход на рекламу ÷ заказы в ₽.' },
+  { id: 'pos', t: 'Позиция в поиске', kind: 'pos', v: a => a.pos, fmt: n => Math.round(n) + ' место', cell: n => String(Math.round(n)), note: 'Средняя позиция по запросам, которые вносятся в разделе «Позиции и A/B обложек». Чем меньше, тем лучше.' }
+];
 
 export default function Dynamics() {
   const today = mskToday();
-  const end = addDays(today, -1); // последний полный день
+  const end = addDays(today, -1);
   const [step, setStep] = useState<'week' | 'day'>('week');
-  const [span, setSpan] = useState(12); // недель или дней
+  const [span, setSpan] = useState(12);
   const [mp, setMp] = useState<'all' | 'WB' | 'Ozon'>('all');
-  const [metric, setMetric] = useState<'amount' | 'qty'>('amount');
+  const [mid, setMid] = useState('amount');
   const [focus, setFocus] = useState('');
   const [sales, setSales] = useState<Sale[] | null>(null);
+  const [funnel, setFunnel] = useState<Fn[]>([]);
+  const [pos, setPos] = useState<Pos[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [err, setErr] = useState('');
 
@@ -28,11 +47,13 @@ export default function Dynamics() {
 
   useEffect(() => {
     setSales(null);
-    Promise.all([loadSales(loadFrom, today), loadProducts()])
-      .then(([s, p]) => { setSales(s); setProducts(p); })
+    Promise.all([loadSales(loadFrom, today), loadFunnel(loadFrom, today), loadProducts(),
+      db.from('search_positions').select('date, product_id, query, position').gte('date', loadFrom).then(r => (r.error ? [] : (r.data ?? []) as Pos[]))])
+      .then(([s, f, p, ps]) => { setSales(s); setFunnel(f); setProducts(p); setPos(ps); })
       .catch(e => setErr(msg(e)));
   }, [loadFrom, today]);
 
+  const metric = METRICS.find(m => m.id === mid)!;
   const head = (
     <div className="head">
       <h2>Динамика товаров</h2>
@@ -43,60 +64,63 @@ export default function Dynamics() {
           {(step === 'week' ? [4, 8, 12, 16, 26] : [14, 30, 60]).map(v => <option key={v} value={v}>{step === 'week' ? `${v} нед.` : `${v} дн.`}</option>)}
         </select>
         <select value={mp} onChange={e => setMp(e.target.value as 'all')} aria-label="Маркетплейс"><option value="all">WB + Ozon</option><option value="WB">WB</option><option value="Ozon">Ozon</option></select>
-        <div className="seg">{([['amount', '₽'], ['qty', 'шт']] as const).map(([v, t]) =>
-          <button key={v} aria-pressed={metric === v} onClick={() => setMetric(v)}>{t}</button>)}</div>
       </div>
     </div>
   );
+  const chips = (
+    <div className="chips">{METRICS.map(m => <button key={m.id} aria-pressed={m.id === mid} onClick={() => setMid(m.id)}>{m.t}</button>)}</div>
+  );
   if (err) return <>{head}<p className="err">{err}</p></>;
-  if (!sales) return <>{head}<p className="mut">Загрузка…</p></>;
+  if (!sales) return <>{head}{chips}<p className="mut">Загрузка…</p></>;
 
-  const val = (r: Sale) => (metric === 'amount' ? r.amount : r.qty);
-  const fmt = metric === 'amount' ? rub : (v: number) => int(v) + ' шт';
-  const okMp = (r: Sale) => mp === 'all' || r.mp === mp;
-  const sum = (f: (r: Sale) => boolean) => sales.reduce((a, r) => (okMp(r) && f(r) ? a + val(r) : a), 0);
+  const okMp = (x: { mp: string }) => mp === 'all' || x.mp === mp;
+  const agg = (id: string, a: string, b: string): Agg => {
+    const okS = (r: Sale) => okMp(r) && (id === '*' || r.product_id === id) && r.d >= a && r.d <= b;
+    const s = total(sales, okS);
+    const f = fnTotal(funnel, r => okMp(r) && (id === '*' || r.product_id === id) && r.d >= a && r.d <= b, total(sales, r => okS(r) && r.mp === 'WB').cancelled);
+    const ps = mp === 'Ozon' ? [] : pos.filter(p => (id === '*' || p.product_id === id) && p.date >= a && p.date <= b);
+    return { amount: s.amount, qty: s.qty, f, pos: ps.length ? ps.reduce((x, p) => x + p.position, 0) / ps.length : null };
+  };
+  const val = (id: string, a: string, b: string) => { const v = metric.v(agg(id, a, b)); return v == null || !Number.isFinite(v) ? null : v; };
 
-  // Отрезки графика
   const buckets: Bucket[] = [];
-  for (let d = start; d <= end; d = addDays(d, step === 'week' ? 7 : 1)) {
-    const to = step === 'week' ? [addDays(d, 6), end].sort()[0] : d;
-    buckets.push({ from: d, to, label: step === 'week' ? dm(d) : dm(d) });
-  }
-  // Товары: из справочника + все, что встречается в продажах
+  for (let d = start; d <= end; d = addDays(d, step === 'week' ? 7 : 1)) buckets.push({ from: d, to: step === 'week' ? [addDays(d, 6), end].sort()[0] : d, label: dm(d) });
+  const partial = step === 'week' && buckets.length > 0 && buckets[buckets.length - 1].to < addDays(buckets[buckets.length - 1].from, 6);
+
   const known = new Map(products.map(p => [p.id, p.name]));
   const ids = [...new Set([...products.filter(p => p.is_active).map(p => p.id), ...sales.filter(okMp).map(r => r.product_id)])];
   const name = (id: string) => known.get(id) ?? id;
   const color = (id: string) => COLORS[ids.indexOf(id) % COLORS.length];
-  const series = ids.map(id => ({ id, vals: buckets.map(b => sum(r => r.product_id === id && r.d >= b.from && r.d <= b.to)) }))
-    .sort((a, b) => b.vals.reduce((x, y) => x + y, 0) - a.vals.reduce((x, y) => x + y, 0));
-  const totals = buckets.map((_, i) => series.reduce((a, s) => a + s.vals[i], 0));
-  const partial = step === 'week' && buckets.length > 0 && buckets[buckets.length - 1].to < addDays(buckets[buckets.length - 1].from, 6);
-
-  // Сравнение периодов для карточек
-  const per = (id: string, days: number, back = 0) => {
-    const to = addDays(end, -days * back); const from = addDays(to, -days + 1);
-    return sum(r => (id === '*' || r.product_id === id) && r.d >= from && r.d <= to);
-  };
-  const full = partial ? totals.slice(0, -1) : totals;
-  const all7 = per('*', 7); const all28 = per('*', 28);
+  const weight = (id: string) => total(sales, r => okMp(r) && r.product_id === id && r.d >= start).amount;
+  const series: Series[] = ids.map(id => ({ id, name: name(id), color: color(id), vals: buckets.map(b => val(id, b.from, b.to)) }))
+    .filter(s => metric.kind === 'sum' || s.vals.some(v => v != null))
+    .sort((a, b) => weight(b.id) - weight(a.id));
+  const totalLine: Series = { id: '*', name: 'Все товары', color: '#334155', vals: buckets.map(b => val('*', b.from, b.to)) };
   const shown = focus ? series.filter(s => s.id === focus) : series;
+
+  // Карточки: 7 и 28 дней к предыдущим
+  const per = (id: string, days: number, back = 0) => { const to = addDays(end, -days * back); return val(id, addDays(to, -days + 1), to); };
+  const cell = metric.cell ?? metric.fmt;
 
   return (
     <>
       {head}
+      {chips}
+      {metric.note && <p className="note">{metric.note}</p>}
       <div className="tiles">
-        <Kpi t="Последние 7 дней" v={fmt(all7)} d={chg(all7, per('*', 7, 1))} />
-        <Kpi t="Последние 28 дней" v={fmt(all28)} d={chg(all28, per('*', 28, 1))} />
-        <Kpi t={`В среднем за ${step === 'week' ? 'неделю' : 'день'}`} v={fmt(full.reduce((a, b) => a + b, 0) / Math.max(1, full.length))} />
+        <Kpi t="Последние 7 дней" v={per('*', 7)} p={per('*', 7, 1)} m={metric} />
+        <Kpi t="Последние 28 дней" v={per('*', 28)} p={per('*', 28, 1)} m={metric} />
       </div>
 
       <div className="card chart-card">
         <div className="row between">
-          <h4>{focus ? name(focus) : 'Все товары'}, {metric === 'amount' ? 'заказы в ₽' : 'заказы в шт'}</h4>
+          <h4>{metric.t}, {focus ? name(focus) : 'все товары'}</h4>
           {focus && <button className="link dark" onClick={() => setFocus('')}>Показать все товары</button>}
         </div>
-        <StackChart buckets={buckets} series={shown.map(s => ({ ...s, color: color(s.id), name: name(s.id) }))} fmt={fmt} partial={partial} />
-        <div className="legend">{shown.map(s => <button key={s.id} className="lg" onClick={() => setFocus(focus === s.id ? '' : s.id)}><i style={{ background: color(s.id) }} />{name(s.id)}</button>)}</div>
+        {!series.length ? <p className="mut">Нет данных за этот период.</p>
+          : metric.kind === 'sum' ? <StackChart buckets={buckets} series={shown} fmt={metric.fmt} partial={partial} />
+          : <LineChart buckets={buckets} series={focus ? shown : [totalLine, ...shown]} fmt={metric.fmt} invert={metric.kind === 'pos'} />}
+        <Legend series={metric.kind === 'sum' || focus ? shown : [totalLine, ...shown]} active={focus} onPick={id => setFocus(id === '*' || focus === id ? '' : id)} />
         {partial && <p className="note">Последняя неделя неполная, по {dm(end)}.</p>}
       </div>
 
@@ -106,84 +130,54 @@ export default function Dynamics() {
           const a7 = per(s.id, 7), b7 = per(s.id, 7, 1), a28 = per(s.id, 28), b28 = per(s.id, 28, 1);
           return (
             <button key={s.id} className={'pcard' + (focus === s.id ? ' on' : '')} onClick={() => setFocus(focus === s.id ? '' : s.id)}>
-              <div className="pc-top"><i style={{ background: color(s.id) }} /><b>{name(s.id)}</b></div>
-              <Spark vals={s.vals} color={color(s.id)} />
+              <div className="pc-top"><i style={{ background: s.color }} /><b>{s.name}</b></div>
+              <Spark vals={metric.kind === 'pos' ? s.vals.map(v => (v == null ? null : 100 - v)) : s.vals} color={s.color} />
               <div className="pc-nums">
-                <div><small>7 дн.</small><span>{fmt(a7)}</span><Delta d={chg(a7, b7)} has={!!(a7 || b7)} /></div>
-                <div><small>28 дн.</small><span>{fmt(a28)}</span><Delta d={chg(a28, b28)} has={!!(a28 || b28)} /></div>
-                <div><small>Доля 28 дн.</small><span>{all28 ? Math.round(a28 / all28 * 100) + '%' : '—'}</span></div>
+                <div><small>7 дн.</small><span>{a7 == null ? '—' : metric.fmt(a7)}</span><Delta a={a7} b={b7} m={metric} /></div>
+                <div><small>28 дн.</small><span>{a28 == null ? '—' : metric.fmt(a28)}</span><Delta a={a28} b={b28} m={metric} /></div>
               </div>
             </button>
           );
         })}
       </div>
 
-      <h4 className="sec">По {step === 'week' ? 'неделям' : 'дням'}</h4>
+      <h4 className="sec">{metric.t} по {step === 'week' ? 'неделям' : 'дням'}</h4>
       <div className="tw"><table className="tbl heat">
-        <thead><tr><th>Товар</th>{buckets.map(b => <th key={b.from} className="num">{b.label}</th>)}<th className="num">Итого</th></tr></thead>
+        <thead><tr><th>Товар</th>{buckets.map(b => <th key={b.from} className="num">{b.label}</th>)}</tr></thead>
         <tbody>
-          {series.map(s => {
-            const max = Math.max(...s.vals, 1);
-            return <tr key={s.id}><td><i className="dot" style={{ background: color(s.id) }} />{name(s.id)}</td>
-              {s.vals.map((v, i) => <td key={i} className="num" style={{ background: v ? `color-mix(in srgb, ${color(s.id)} ${Math.round(8 + 42 * v / max)}%, transparent)` : undefined }} title={`${name(s.id)}, ${buckets[i].label}: ${fmt(v)}`}>{v ? (metric === 'amount' ? short(v) : int(v)) : '·'}</td>)}
-              <td className="num b">{metric === 'amount' ? short(s.vals.reduce((a, b) => a + b, 0)) : int(s.vals.reduce((a, b) => a + b, 0))}</td></tr>;
+          {[...series, ...(metric.kind === 'sum' ? [] : [totalLine])].map(s => {
+            const vs = s.vals.filter((v): v is number => v != null);
+            const max = Math.max(...vs, 1e-9), min = Math.min(...vs, 0);
+            const t = (v: number) => (metric.kind === 'pos' ? (max - v) / Math.max(max - min, 1) : v / max);
+            const c = s.id === '*' ? '#00a86b' : s.color;
+            return <tr key={s.id} className={s.id === '*' ? 'tot' : ''}><td><i className="dot" style={{ background: s.id === '*' ? 'var(--ink)' : s.color }} />{s.name}</td>
+              {s.vals.map((v, i) => <td key={i} className="num" style={{ background: v ? `color-mix(in srgb, ${c} ${Math.round(8 + 42 * t(v))}%, transparent)` : undefined }} title={`${s.name}, ${buckets[i].label}: ${v == null ? '—' : metric.fmt(v)}`}>{v == null || (!v && metric.kind === 'sum') ? '·' : cell(v)}</td>)}
+            </tr>;
           })}
-          <tr className="tot"><td>Итого</td>{totals.map((v, i) => <td key={i} className="num b">{metric === 'amount' ? short(v) : int(v)}</td>)}<td className="num b">{metric === 'amount' ? short(totals.reduce((a, b) => a + b, 0)) : int(totals.reduce((a, b) => a + b, 0))}</td></tr>
+          {metric.kind === 'sum' && <tr className="tot"><td>Итого</td>{buckets.map((b, i) => { const v = val('*', b.from, b.to); return <td key={i} className="num b">{v ? cell(v) : '·'}</td>; })}</tr>}
         </tbody>
       </table></div>
-      <p className="note">Заказы по дате заказа, Москва. Сумма заказов WB в ценах кабинета (без СПП), как в отчете воронки WB. Нажми на товар, чтобы увидеть только его.</p>
+      <p className="note">Заказы по дате заказа, Москва. Сумма заказов WB в ценах кабинета (без СПП). Нажми на товар, чтобы оставить на графике только его.</p>
     </>
   );
 }
 
-function Kpi({ t, v, d }: { t: string; v: string; d?: number }) {
-  return <div className="tile"><small>{t}</small><b>{v}</b>{d !== undefined && <Delta d={d} has />}</div>;
+function Kpi({ t, v, p, m }: { t: string; v: number | null; p: number | null; m: Metric }) {
+  return <div className="tile"><small>{t}</small><b>{v == null ? '—' : m.fmt(v)}</b><Delta a={v} b={p} m={m} /></div>;
 }
-function Delta({ d, has }: { d: number; has: boolean }) {
-  if (!has) return <em className="dl">—</em>;
-  const p = Math.round(d * 100);
-  return <em className={'dl ' + (p > 0 ? 'pos' : p < 0 ? 'neg' : '')}>{p > 0 ? '▲ +' : p < 0 ? '▼ ' : ''}{p}%</em>;
-}
-
-function Spark({ vals, color }: { vals: number[]; color: string }) {
-  const W = 220, H = 48, max = Math.max(...vals, 1);
-  const pts = vals.map((v, i) => [vals.length > 1 ? i * W / (vals.length - 1) : W / 2, H - 4 - v / max * (H - 8)]);
-  const line = pts.map(p => p.join(',')).join(' ');
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="spark" preserveAspectRatio="none" aria-hidden="true">
-      <polygon points={`0,${H} ${line} ${W},${H}`} fill={color} opacity=".15" />
-      <polyline points={line} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" />
-    </svg>
-  );
-}
-
-function StackChart({ buckets, series, fmt, partial }: { buckets: Bucket[]; series: { id: string; name: string; color: string; vals: number[] }[]; fmt: (n: number) => string; partial: boolean }) {
-  const W = 900, H = 260, L = 56, B = 26, T = 10;
-  const tot = buckets.map((_, i) => series.reduce((a, s) => a + s.vals[i], 0));
-  const max = Math.max(...tot, 1);
-  const nice = (() => { const p = Math.pow(10, Math.floor(Math.log10(max))); return Math.ceil(max / p / 2) * p * 2 / 4; })();
-  const top = nice * 4;
-  const bw = (W - L) / Math.max(buckets.length, 1);
-  const y = (v: number) => T + (H - T - B) * (1 - v / top);
-  const every = Math.ceil(buckets.length / 14);
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="chart" role="img" aria-label="График заказов">
-      {[0, 1, 2, 3, 4].map(k => <g key={k}><line x1={L} x2={W} y1={y(nice * k)} y2={y(nice * k)} className="grid" /><text x={L - 6} y={y(nice * k) + 4} textAnchor="end" className="ax">{short(nice * k).replace(' тыс', 'k').replace(' млн', 'M')}</text></g>)}
-      {buckets.map((b, i) => {
-        let acc = 0;
-        const x = L + i * bw + bw * 0.15, w = bw * 0.7;
-        return (
-          <g key={b.from} opacity={partial && i === buckets.length - 1 ? 0.55 : 1}>
-            {series.map(s => {
-              const v = s.vals[i]; if (!v) return null;
-              const y1 = y(acc + v), h = y(acc) - y1; acc += v;
-              return <rect key={s.id} x={x} y={y1} width={w} height={Math.max(h, 0.5)} fill={s.color}><title>{`${s.name}, ${b.label}: ${fmt(v)}`}</title></rect>;
-            })}
-            <title>{`${b.label}: ${fmt(tot[i])}`}</title>
-            {i % every === 0 && <text x={x + w / 2} y={H - 8} textAnchor="middle" className="ax">{b.label}</text>}
-          </g>
-        );
-      })}
-    </svg>
-  );
+// Изменение: для сумм в %, для долей в п.п., для позиций в местах (меньше лучше)
+function Delta({ a, b, m }: { a: number | null; b: number | null; m: Metric }) {
+  if (a == null || b == null || (!a && !b)) return <em className="dl">—</em>;
+  if (m.kind === 'sum') {
+    const p = b ? Math.round((a - b) / b * 100) : 100;
+    const good = m.id === 'spend' ? p < 0 : p > 0;
+    return <em className={'dl ' + (p ? (good ? 'pos' : 'neg') : '')}>{p > 0 ? '▲ +' : p < 0 ? '▼ ' : ''}{p}%</em>;
+  }
+  if (m.kind === 'pos') {
+    const d = Math.round(b - a);
+    return <em className={'dl ' + (d ? (d > 0 ? 'pos' : 'neg') : '')}>{d > 0 ? `▲ на ${d} выше` : d < 0 ? `▼ на ${-d} ниже` : 'без изменений'}</em>;
+  }
+  const pp = Math.round((a - b) * 1000) / 10;
+  const good = m.id === 'drr' ? pp < 0 : pp > 0;
+  return <em className={'dl ' + (pp ? (good ? 'pos' : 'neg') : '')}>{pp > 0 ? '▲ +' : pp < 0 ? '▼ ' : ''}{String(pp).replace('.', ',')} п.п.</em>;
 }
