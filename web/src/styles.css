@@ -256,3 +256,22 @@ label input, label select { color: var(--ink); }
 .tbl.sheet td:first-child { white-space: normal; min-width: 220px; max-width: 360px; position: sticky; left: 0; background: var(--bg); z-index: 1; }
 .tbl.sheet .sh-head td:first-child { background: var(--card); z-index: 2; }
 .tbl.sheet td.sh-wrap { max-width: none; position: static; }
+
+/* Карточки товаров в отчете сводки */
+.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; margin: 8px 0 10px; white-space: normal; }
+.pc { background: #171717; border-radius: 14px; padding: 12px 14px; border-left: 4px solid #444; }
+.pc.st-up { border-left-color: #3fd49a; } .pc.st-dn { border-left-color: #ff8a80; } .pc.st-eq { border-left-color: #ffe14d; }
+.pc-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.pc-top b { font-size: 15px; }
+.pc .st { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 99px; background: #2a2a2a; color: #bbb; white-space: nowrap; }
+.pc.st-up .st { background: #123d2c; color: #3fd49a; } .pc.st-dn .st { background: #4a1d1a; color: #ff8a80; } .pc.st-eq .st { background: #3d3612; color: #ffe14d; }
+.pc-main { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; margin: 8px 0 10px; }
+.pc-main big { font-size: 22px; font-weight: 800; }
+.pc-main small { display: block; color: #8a9; font-size: 12px; margin-top: 2px; }
+.pc-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; border-top: 1px solid #262626; padding: 7px 0 2px; }
+.pc-row small { display: block; color: #8a9; font-size: 11px; }
+.pc-row b { font-size: 14px; margin-right: 4px; }
+.pc-row i { font-style: normal; color: #777; font-size: 11px; }
+.pc-flags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.pc-flags span { font-size: 11px; background: #3a2612; color: #ffb366; border-radius: 6px; padding: 3px 7px; }
+.report .rep-foot { margin-top: 4px; }
