@@ -50,7 +50,7 @@ export default function Cards() {
   );
 }
 
-type Wave = { id: number; name: string; date_from: string; result: string | null };
+type Wave = { id: number; name: string; date_from: string; date_to: string | null; result: string | null };
 type Cover = { id: number; wave_id: number; product_id: string; photo: string | null };
 
 // Обложки волнами: стиль 1 стоит на всех товарах с одной даты, потом стиль 2. Столбец на стиль, строка на товар
@@ -99,7 +99,9 @@ function AB({ products, funnel, edit, name, setErr }: { products: Product[]; fun
   };
   if (!waves) return <p className="mut">Загрузка…</p>;
   const per = waves.map((w, i) => {
-    const to0 = waves[i + 1] ? addDays(waves[i + 1].date_from, -1) : yest;
+    // Конец стиля: своя дата «по», иначе день перед следующим стилем, иначе вчера
+    const to1 = w.date_to ?? (waves[i + 1] ? addDays(waves[i + 1].date_from, -1) : yest);
+    const to0 = to1 > yest ? yest : to1;
     return { w, to: to0 < w.date_from ? w.date_from : to0, future: w.date_from > yest };
   });
   const dlt = (v: number | null, p: number | null) => v != null && p ? <span className={v >= p ? 'pos' : 'neg'}> {(v >= p ? '+' : '') + Math.round((v - p) / p * 100)}%</span> : null;
@@ -112,14 +114,15 @@ function AB({ products, funnel, edit, name, setErr }: { products: Product[]; fun
 
   return (
     <>
-      <p className="mut">Столбец на стиль обложек: ставишь дату, с которой стиль стоит на всех товарах, и вставляешь фото в ячейки (кликни ячейку и Ctrl+V). CTR рекламы считается сам с этой даты до следующего стиля или по вчера. Процент рядом это разница с предыдущим стилем.</p>
+      <p className="mut">Столбец на стиль обложек: ставишь даты «с» и «по», когда стиль стоял на всех товарах, и вставляешь фото в ячейки (кликни ячейку и Ctrl+V). Если «по» пустое, стиль считается до начала следующего стиля или по вчера. CTR рекламы считается сам за этот период. Процент рядом это разница с предыдущим стилем.</p>
       {edit && <button className="cta" onClick={addWave}>+ Новый стиль</button>}
       {!waves.length ? <div className="card empty"><p className="mut">Стилей пока нет.</p></div> : (
         <div className="tw"><table className="tbl ab-t">
           <thead><tr><th>Товар</th>{per.map(x => (
             <th key={x.w.id} className="ab-wh">
               {edit ? <input className="ab-name" defaultValue={x.w.name} onBlur={e => e.target.value && e.target.value !== x.w.name && patchWave(x.w.id, { name: e.target.value })} aria-label="Название стиля" /> : <b>{x.w.name}</b>}
-              {edit ? <input type="date" value={x.w.date_from} onChange={e => e.target.value && patchWave(x.w.id, { date_from: e.target.value })} aria-label="С даты" /> : <small>с {dm(x.w.date_from)}</small>}
+              {edit ? <div className="ab-dates"><label>с<input type="date" value={x.w.date_from} onChange={e => e.target.value && patchWave(x.w.id, { date_from: e.target.value })} aria-label="С даты" /></label>
+                <label>по<input type="date" value={x.w.date_to ?? ''} onChange={e => patchWave(x.w.id, { date_to: e.target.value || null })} aria-label="По дату" /></label></div> : <small>с {dm(x.w.date_from)}{x.w.date_to ? ' по ' + dm(x.w.date_to) : ''}</small>}
               <small>{x.future ? 'ещё не начался' : `${dm(x.w.date_from)}–${dm(x.to)}, ${days(x.w.date_from, x.to)} дн.`}{edit && <button className="link dark" onClick={() => removeWave(x.w)} aria-label="Удалить стиль"> ✕</button>}</small>
             </th>))}</tr></thead>
           <tbody>
