@@ -401,3 +401,8 @@ textarea { font: inherit; font-size: 16px; border-radius: 10px; border: 1px soli
 h3.ce-off, tr.ce-off td { opacity: .45; }
 .ce-form { display: grid; gap: 6px; position: sticky; top: 8px; z-index: 5; margin: 10px 0; box-shadow: 0 8px 24px #0002; }
 .ce-fixes { display: grid; gap: 2px; background: #fff4b3; color: #111; border-radius: 12px; padding: 10px 14px; margin: 10px 0; font-size: 13px; }
+/* Столбцы «Изм.»: узкие, мелкие, на своём фоне */
+.tbl th.ch, .tbl td.ch, .tbl tr.wf-b td.ch { background: light-dark(#e9effb, #14263f); font-size: 11px; font-weight: 600; padding-left: 6px; padding-right: 6px; width: 1%; }
+.tbl td.ch:not(.pos):not(.neg), .tbl th.ch { color: light-dark(#4a5f86, #a9bddf); }
+.tbl:has(th.ch) th, .tbl:has(th.ch) td:first-child { white-space: normal; }
+.tbl:has(th.ch) th, .tbl:has(th.ch) td { padding-left: 7px; padding-right: 7px; }

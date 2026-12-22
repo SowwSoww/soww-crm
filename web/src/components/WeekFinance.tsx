@@ -101,7 +101,7 @@ export function WeekFinance({ week }: { week: string }) {
     const margin = t.rev + t.com + t.log + t.cogs;
     return { ...t, margin, profit: margin + t.ads + t.rvw + t.sub };
   };
-  const W = f(week, 'WB'), O = f(week, 'Ozon'), T = f(week), P = f(pw), Q = f(qw);
+  const W = f(week, 'WB'), O = f(week, 'Ozon'), T = f(week), P = f(pw), Q = f(qw), PW = f(pw, 'WB'), PO = f(pw, 'Ozon');
   const hasTest = T.test || P.test || Q.test;
   type F = typeof T;
   const rows: { t: string; g: (x: F) => N; fmt: (n: number) => string; strong?: boolean; k?: Key; cost?: boolean }[] = [
@@ -130,14 +130,14 @@ export function WeekFinance({ week }: { week: string }) {
       {!data.ops ? <p className="note">Операции из Google таблицы ещё не пришли.</p> : <>
         {last && last < end && <p className="note">Операции в таблице по {dm(last)}, неделя неполная. Запусти «Обновить всё» в таблице SOWW.</p>}
         <div className="tw"><table className="tbl">
-          <thead><tr><th>Показатель</th><th className="num">{s1}</th><th className="num">{s2}</th><th className="num">Изм.</th><th className="num">{s3}</th><th className="num">Изм.</th><th className="num">WB, {s3}</th><th className="num">Ozon, {s3}</th></tr></thead>
+          <thead><tr><th>Показатель</th><th className="num">{s1}</th><th className="num">{s2}</th><th className="num ch">Изм.</th><th className="num">{s3}</th><th className="num ch">Изм.</th><th className="num">WB, {s3}</th><th className="num ch">Изм.</th><th className="num">Ozon, {s3}</th><th className="num ch">Изм.</th></tr></thead>
           <tbody>{rows.filter(r => hasTest || !r.t.includes('тест')).map(({ t, g, fmt, strong, k, cost }) => {
             const step = (x: F, y: F) => {
               const a = g(x), b = g(y); const d = x.any && y.any && a != null && b != null ? a - b : null;
               const text = d == null ? '—' : !d ? '0' : t === 'Рентабельность' ? (d > 0 ? '+' : '−') + String(Math.abs(Math.round(d * 1000) / 10)).replace('.', ',') + ' п.п.' : (d > 0 ? '+' : '') + fmt(d).replace('-', '−');
-              return <td className={'num ' + (strong && d ? (d > 0 ? 'pos' : 'neg') : '')}>{text}</td>;
+              return <td className={'num ch ' + (strong && d ? (d > 0 ? 'pos' : 'neg') : '')}>{text}</td>;
             };
-            return <Row key={t} id={'fin.' + t} name={t} className={strong ? 'wf-b' : ''}><td className="num mut">{cell(Q, g, fmt)}</td><td className="num">{cell(P, g, fmt)}</td>{step(P, Q)}<td className="num b">{cell(T, g, fmt)}</td>{step(T, P)}<Num c={src('WB', k, t, cost)} v={cell(W, g, fmt)} /><Num c={src('Ozon', k, t, cost)} v={cell(O, g, fmt)} /></Row>;
+            return <Row key={t} id={'fin.' + t} name={t} className={strong ? 'wf-b' : ''}><td className="num mut">{cell(Q, g, fmt)}</td><td className="num">{cell(P, g, fmt)}</td>{step(P, Q)}<td className="num b">{cell(T, g, fmt)}</td>{step(T, P)}<Num c={src('WB', k, t, cost)} v={cell(W, g, fmt)} />{step(W, PW)}<Num c={src('Ozon', k, t, cost)} v={cell(O, g, fmt)} />{step(O, PO)}</Row>;
           })}</tbody>
         </table></div>
         <p className="note">По дате операции, из листа «Операции». Самовыкупы не вычтены. Без блогеров, фулфилмента, зарплат и налога.{noCost.length > 0 && ` Нет себестоимости: ${noCost.join(', ')}, прибыль чуть завышена.`}</p>
