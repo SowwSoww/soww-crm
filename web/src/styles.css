@@ -373,3 +373,13 @@ label input, label select { color: var(--ink); }
 .tbl.sheet td.pos { color: #00875a; }
 .tbl.sheet tr.sh-top td { background: transparent; font-weight: 700; color: var(--mut); border: 0; }
 .tbl.sheet tr.sh-top:first-child td { font-size: 16px; color: inherit; }
+
+/* Отчёт на созвон */
+.call-nums { display: flex; align-items: baseline; gap: 8px; }
+.call-nums span { font-size: 18px; font-weight: 700; color: var(--mut); }
+.call-nums i { font-style: normal; color: var(--mut); }
+.call-nums b { font-size: 30px; line-height: 1.2; }
+.call-t { margin-top: 12px; }
+.call-sum { display: flex; flex-wrap: wrap; gap: 6px 22px; background: var(--em); color: #fff; border-radius: 14px; padding: 14px 16px; margin-top: 12px; }
+.call-bar { height: 22px; background: var(--card); border: 1px solid var(--line); border-radius: 99px; overflow: hidden; margin-top: 12px; }
+.call-bar i { display: block; height: 100%; background: var(--em); }
