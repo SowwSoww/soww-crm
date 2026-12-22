@@ -3,12 +3,12 @@ import { db, msg } from '../db';
 import { Num, Row, Sec, useCall, type Cell } from './CallEdit';
 import { addDays, int, loadSales, loadSelf, monthStart, daysInMonth, pctOr, rub, total, type Sale, type SelfBuy } from '../reports';
 
-// Финрезультат недели, самовыкупы, блогеры и креаторы для созвона.
-// Операции, отчёт по блогерам и подменные артикулы присылает скрипт из Google таблиц (вкладки «Неделя: …» в sheet_reports).
+// Финрезультат недели, самовыкупы и креаторы для созвона. Блогеры в WeekPromo.
+// Операции и подменные артикулы присылает скрипт из Google таблиц (вкладки «Неделя: …» в sheet_reports).
 type N = number | null;
 type Rows = string[][];
 interface Prod { id: string; name: string; cost: number }
-interface Data { week: string; ops: Rows | null; blog: Rows | null; arts: Rows | null; at: string; prods: Prod[]; sales: Sale[]; self: SelfBuy[]; test: { date: string; spend: number }[] }
+interface Data { week: string; ops: Rows | null; arts: Rows | null; at: string; prods: Prod[]; sales: Sale[]; self: SelfBuy[]; test: { date: string; spend: number }[] }
 // Тест Ozon: оплата за клик на семи товарах, кампании запущены 13.12.2026
 const TEST_OZON = ['55411003', '55411004', '55411005', '55411006', '55411007', '55411008', '55411009'];
 const dm = (d: string) => d.slice(8, 10) + '.' + d.slice(5, 7);
@@ -72,7 +72,7 @@ function useWeek(week: string) {
       if (ads.error) throw ads.error;
       const tabs = (s.data ?? []) as { tab: string; rows: Rows; updated_at: string }[];
       const get = (n: string) => tabs.find(x => x.tab === 'Неделя: ' + n)?.rows ?? null;
-      if (on) setData({ week, ops: get('операции'), blog: get('блогеры'), arts: get('артикулы'), at: tabs[0]?.updated_at ?? '', prods: (p.data ?? []).map(x => ({ ...x, cost: Number(x.cost) })) as Prod[], sales, self, test: (ads.data ?? []).map(x => ({ date: String(x.date), spend: Number(x.spend) })) });
+      if (on) setData({ week, ops: get('операции'), arts: get('артикулы'), at: tabs[0]?.updated_at ?? '', prods: (p.data ?? []).map(x => ({ ...x, cost: Number(x.cost) })) as Prod[], sales, self, test: (ads.data ?? []).map(x => ({ date: String(x.date), spend: Number(x.spend) })) });
     }).catch(e => { if (on) setErr(msg(e)); });
     return () => { on = false; };
   }, [week]);
@@ -154,21 +154,9 @@ export function WeekFinance({ week }: { week: string }) {
   );
 }
 
-export function WeekBloggers({ week }: { week: string }) {
+export function WeekCreators({ week }: { week: string }) {
   const { data } = useWeek(week);
   if (!data) return null;
-  const end = addDays(week, 6);
-  // Период отчёта блогеров из заголовка «Отчет с 14.12 - 22.12», год берём от выбранной недели
-  const blog = data.blog ?? [];
-  const hd = blog.map(r => /с\s*(\d\d)\.(\d\d)\s*[-–—]\s*(\d\d)\.(\d\d)/.exec(r[0] ?? '')).find(Boolean);
-  const y = Number(week.slice(0, 4));
-  const iso = (dd: string, mm: string) => { const c = [y - 1, y, y + 1].map(v => `${v}-${mm}-${dd}`); return c.sort((a, b) => Math.abs(Date.parse(a) - Date.parse(week)) - Math.abs(Date.parse(b) - Date.parse(week)))[0]; };
-  const from = hd ? iso(hd[1], hd[2]) : '', to = hd ? iso(hd[3], hd[4]) : '';
-  const fits = !!hd && from <= end && to >= week;
-  const paid = blog.filter(r => /коммер/i.test(r[3] ?? '') && r[2]).map(r => ({ name: r[2], fmt: r[4], cost: num(r[5]), views: num(r[6]), clicks: num(r[7]), carts: num(r[8]), orders: num(r[9]), buy: num(r[10]) }));
-  const barter = blog.filter(r => /бартер/i.test(r[3] ?? '')).reduce((a, r) => { const n = /^(\d+)\s*шт/.exec((r[1] ?? '').trim()); return a + (n ? Number(n[1]) : 1); }, 0);
-  const add = (k: 'cost' | 'views' | 'clicks' | 'carts' | 'orders' | 'buy') => paid.reduce((a, r) => a + r[k], 0);
-
   // Подменные артикулы: выгрузка WB без дат, поэтому показываем как накопленный итог
   const arts = (data.arts ?? []).map(r => ({ prod: r[0], creator: r[1] === 'Креатор', name: r[2], clicks: num(r[3]), carts: num(r[4]), orders: num(r[5]), buy: num(r[6]) }));
   const sum = (l: typeof arts) => l.reduce((a, r) => ({ clicks: a.clicks + r.clicks, carts: a.carts + r.carts, orders: a.orders + r.orders, buy: a.buy + r.buy }), { clicks: 0, carts: 0, orders: 0, buy: 0 });
@@ -180,16 +168,6 @@ export function WeekBloggers({ week }: { week: string }) {
 
   return (
     <>
-      {fits && paid.length > 0 && <Sec id="s.blog" title="Блогеры">
-        <p className="note">Отчёт из таблицы SOWW_PR new за {dm(from)}–{dm(to)}: {paid.length} платных публикаций, {barter} по бартеру.</p>
-        <div className="tw"><table className="tbl">
-          <thead><tr><th>Блогер</th><th>Формат</th><th className="num">Затраты</th><th className="num">Просмотры</th><th className="num">CPM</th><th className="num">Переходы</th><th className="num">Корзины</th><th className="num">Заказы</th><th className="num">Выкупы</th></tr></thead>
-          <tbody>
-            {paid.map((r, i) => <tr key={i}><td>{r.name}</td><td>{r.fmt}</td><td className="num">{rub(r.cost)}</td><td className="num">{int(r.views)}</td><td className="num">{show(div(r.cost * 1000, r.views), rub)}</td><td className="num">{int(r.clicks)}</td><td className="num">{int(r.carts)}</td><td className="num">{int(r.orders)}</td><td className="num">{int(r.buy)}</td></tr>)}
-            <tr className="wf-b"><td>Итого</td><td /><td className="num">{rub(add('cost'))}</td><td className="num">{int(add('views'))}</td><td className="num">{show(div(add('cost') * 1000, add('views')), rub)}</td><td className="num">{int(add('clicks'))}</td><td className="num">{int(add('carts'))}</td><td className="num">{int(add('orders'))}</td><td className="num">{int(add('buy'))}</td></tr>
-          </tbody>
-        </table></div>
-      </Sec>}
       {arts.length > 0 && <Sec id="s.arts" title="Креаторы и подменные артикулы">
         <p className="note">Накопленный итог последней выгрузки WB, не за неделю: в выгрузке нет дат. Активных креаторов {active}.{top.length > 0 && ` Лидеры по заказам: ${top.map(x => `${x.n} (${x.s.orders})`).join(', ')}.`}</p>
         <div className="tw"><table className="tbl">
