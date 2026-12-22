@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { db } from '../db';
-import { Sec } from './CallEdit';
+import { Sec, type Edit } from './CallEdit';
 import { addDays, int, pctOr, rub } from '../reports';
 
 // Внешняя реклама для созвона: публикации из «Рекламы и блогеров», туда их присылает лист «Внешнее продвижение».
@@ -38,15 +38,26 @@ export function sumPromo(posts: Post[] | null, w: string): PromoSum | null {
   return { n: l.length, cost: add('cost'), reach: add('reach'), cpm: seen.length ? add('cost', seen) * 1000 / add('reach', seen) : null, clicks: add('clicks'), carts: add('carts'), orders: add('orders'), buyouts: add('buyouts'), revenue: add('revenue') };
 }
 
+// Ручные правки недельных итогов: главнее листа. Ключ: неделя|ext|показатель
+export type ExtKey = 'clicks' | 'carts' | 'orders' | 'buyouts';
+export const extKey = (w: string, k: ExtKey) => `${w}|ext|${k}`;
+export function withEdits(s: PromoSum | null, w: string, edits: Record<string, Edit>): PromoSum | null {
+  const own = (['clicks', 'carts', 'orders', 'buyouts'] as const).filter(k => edits[extKey(w, k)]);
+  if (!own.length) return s;
+  const r: PromoSum = { ...(s ?? { n: NaN, cost: NaN, reach: NaN, cpm: null, clicks: NaN, carts: NaN, orders: NaN, buyouts: NaN, revenue: NaN }) };
+  own.forEach(k => { r[k] = edits[extKey(w, k)].v; });
+  return r;
+}
+
 const dm = (d: string) => d.slice(8, 10) + '.' + d.slice(5, 7);
 const show = (n: N | undefined, f: (n: number) => string) => (n == null || !Number.isFinite(n) ? '—' : f(n));
 const div = (a: number, b: number): N => (b ? a / b : null);
 
-export default function WeekPromo({ week, posts }: { week: string; posts: Post[] | null }) {
+export default function WeekPromo({ week, posts, sums }: { week: string; posts: Post[] | null; sums: (PromoSum | null)[] }) {
   if (!posts) return null;
   const w1 = addDays(week, -14), w2 = addDays(week, -7);
   const span = (w: string) => `${dm(w)}–${dm(addDays(w, 6))}`;
-  const Q = sumPromo(posts, w1), P = sumPromo(posts, w2), T = sumPromo(posts, week);
+  const [T, P, Q] = sums;
   const list = inWeek(posts, week);
   if (!Q && !P && !T && !list.length) return null;
   const pct = (n: number) => pctOr(n, 1);
@@ -58,7 +69,7 @@ export default function WeekPromo({ week, posts }: { week: string; posts: Post[]
   ];
   const step = (a: PromoSum | null, b: PromoSum | null, g: (x: PromoSum) => N, f: (n: number) => string, good?: boolean) => {
     const x = a && g(a), y = b && g(b);
-    if (x == null || !y) return <td className="num ch">—</td>;
+    if (x == null || !y || !Number.isFinite(x)) return <td className="num ch">—</td>;
     const d = f === pct ? Math.round((x - y) * 1000) / 10 : Math.round((x - y) / y * 100);
     const text = (d > 0 ? '+' : d < 0 ? '−' : '') + String(Math.abs(d)).replace('.', ',') + (f === pct ? ' п.п.' : '%');
     return <td className={'num ch ' + (good === undefined || !d ? '' : d > 0 === good ? 'pos' : 'neg')}>{text}</td>;
