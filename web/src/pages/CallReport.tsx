@@ -1,6 +1,7 @@
 import WeekReport from '../components/WeekReport';
 import { CallCtx, EditForm, Sec, plain, type Cell, type Edit } from '../components/CallEdit';
-import { WeekBloggers, WeekFinance } from '../components/WeekFinance';
+import { WeekCreators, WeekFinance } from '../components/WeekFinance';
+import WeekPromo, { sumPromo, usePromo } from '../components/WeekPromo';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { db, msg } from '../db';
 import { useSession } from '../session';
@@ -65,6 +66,10 @@ export default function CallReport() {
   const cur = rows?.find(r => r.week_start === week);
   const prev = rows?.find(r => r.week_start === prevWeek);
   const old = rows?.find(r => r.week_start === oldWeek);
+  const posts = usePromo(week);
+  // Внешняя реклама: ручные цифры, если внесены за обе недели, иначе лист «Внешнее продвижение». Источники в одной таблице не смешиваем
+  const byHand = [cur, prev].every(r => METRICS.some(([k]) => r?.[k] != null));
+  const [xCur, xPrev, xOld] = byHand ? [cur, prev, old] : [week, prevWeek, oldWeek].map(w => sumPromo(posts, w));
   const oldest = rows?.[0]?.week_start;
   const weeks = [current];
   while (weeks.length < 12 || (oldest && weeks[weeks.length - 1] > oldest)) weeks.push(addDays(weeks[weeks.length - 1], -7));
@@ -117,7 +122,7 @@ export default function CallReport() {
   if (!rows) return <>{head}{err ? <p className="err">{err}</p> : <p className="mut">Загрузка…</p>}</>;
 
   const fixes = Object.entries(edits).filter(([k]) => [week, prevWeek, oldWeek].includes(k.slice(0, 10)));
-  const both = METRICS.filter(([k]) => cur?.[k] != null && prev?.[k] != null);
+  const both = METRICS.filter(([k]) => xCur?.[k] != null && xPrev?.[k] != null);
   const sent = pr.before + rows.filter(r => r.week_start <= week).reduce((a, r) => a + (r.pr_sent ?? 0), 0);
   const left = Math.max(0, pr.plan - sent);
   const done = pr.plan ? Math.round(sent / pr.plan * 100) : 0;
@@ -144,14 +149,14 @@ export default function CallReport() {
         </form>
       )}
 
-      <WeekReport week={week} ext={{ cur: cur?.orders ?? null, prev: prev?.orders ?? null }} />
+      <WeekReport week={week} ext={{ cur: xCur?.orders ?? null, prev: xPrev?.orders ?? null }} />
       <WeekFinance week={week} />
 
       <Sec id="s.ext" title="Внешняя реклама">
-      {!cur && <p className="note">Цифры по внешней рекламе и PR за эту неделю ещё не внесены.</p>}
+      <p className="note">{byHand ? 'Переходы и заказы за дни недели, внесены вручную.' : posts && !xCur ? 'За эту неделю публикаций пока нет.' : 'Из листа «Внешнее продвижение», результат публикаций, вышедших за неделю.'}</p>
       <div className="tiles">
         {METRICS.map(([k, t]) => {
-          const a = cur?.[k] ?? null, b = prev?.[k] ?? null;
+          const a = xCur?.[k] ?? null, b = xPrev?.[k] ?? null;
           return (
             <div className="tile" key={k}><small>{t}</small>
               <div className="call-nums"><span>{b == null ? '—' : int(b)}</span><i>→</i><b>{a == null ? '—' : int(a)}</b></div>
@@ -164,17 +169,18 @@ export default function CallReport() {
       <div className="tw call-t"><table className="tbl">
         <thead><tr><th>Показатель</th><th className="num">{span(oldWeek)}</th><th className="num">{span(prevWeek)}</th><th className="num ch">Изм.</th><th className="num">{span(week)}</th><th className="num ch">Изм.</th></tr></thead>
         <tbody>{METRICS.map(([k, , t]) => {
-          const a = cur?.[k] ?? null, b = prev?.[k] ?? null, c = old?.[k] ?? null;
+          const a = xCur?.[k] ?? null, b = xPrev?.[k] ?? null, c = xOld?.[k] ?? null;
           const step = (x: number | null, y: number | null) => x != null && y != null ? <td className={'num ch ' + tone(x - y)}>{signed(x - y)}{y ? `, ${share(x, y)}` : ''}</td> : <td className="num ch">—</td>;
           return <tr key={k}><td>{t}</td><td className="num mut">{c == null ? '—' : int(c)}</td><td className="num">{b == null ? '—' : int(b)}</td>{step(b, c)}<td className="num b">{a == null ? '—' : int(a)}</td>{step(a, b)}</tr>;
         })}</tbody>
       </table></div>
       </Sec>
-      {both.length > 0 && <div className="call-sum">{both.map(([k, t]) => <span key={k}><b>{t}</b> {change(cur![k]!, prev![k]!)}</span>)}</div>}
+      {both.length > 0 && <div className="call-sum">{both.map(([k, t]) => <span key={k}><b>{t}</b> {change(xCur![k]!, xPrev![k]!)}</span>)}</div>}
       {[prev, cur].map(r => r?.note && <p className="note" key={r.week_start}>{span(r.week_start)}: {r.note}</p>)}
 
       </Sec>
-      <WeekBloggers week={week} />
+      <WeekPromo week={week} posts={posts} />
+      <WeekCreators week={week} />
 
       <Sec id="s.pr" title="PR-рассылка">
       <div className="tiles">
