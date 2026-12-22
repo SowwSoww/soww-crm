@@ -1,11 +1,12 @@
+import WeekReport from '../components/WeekReport';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { db, msg } from '../db';
 import { useSession } from '../session';
 import { addDays, int, mskToday } from '../reports';
 
-// Отчёт на созвон: внешняя реклама неделя к неделе и выполнение плана PR-рассылки.
+// Отчёт на созвон: недельный отчёт WB + Ozon, внешняя реклама неделя к неделе и выполнение плана PR-рассылки.
 // Неделя с понедельника по воскресенье (МСК). В понедельник сам открывается на только что закончившейся неделе.
-interface Week { week_start: string; clicks: number | null; carts: number | null; orders: number | null; buyouts: number | null; pr_sent: number | null; note: string | null }
+interface Week { week_start: string; clicks: number | null; carts: number | null; orders: number | null; buyouts: number | null; pr_sent: number | null; note: string | null; next_plan: string | null }
 interface Pr { plan: number; before: number }
 type Key = 'clicks' | 'carts' | 'orders' | 'buyouts';
 const METRICS: [Key, string, string][] = [['clicks', 'Переходы', 'Переходы'], ['carts', 'Корзины', 'Добавления в корзину'], ['orders', 'Заказы', 'Заказы'], ['buyouts', 'Выкупы', 'Выкупы']];
@@ -58,7 +59,7 @@ export default function CallReport() {
   const weeks = [current];
   while (weeks.length < 12 || (oldest && weeks[weeks.length - 1] > oldest)) weeks.push(addDays(weeks[weeks.length - 1], -7));
 
-  const open = () => setForm({ ...Object.fromEntries(FIELDS.map(k => [k, cur?.[k] == null ? '' : String(cur[k])])), note: cur?.note ?? '', plan: String(pr.plan) });
+  const open = () => setForm({ ...Object.fromEntries(FIELDS.map(k => [k, cur?.[k] == null ? '' : String(cur[k])])), note: cur?.note ?? '', next_plan: cur?.next_plan ?? '', plan: String(pr.plan) });
   const save = async (e: FormEvent) => {
     e.preventDefault(); if (!form) return; setErr('');
     const num = (s: string) => (s.trim() === '' ? null : Number(s.replace(/\s/g, '')));
@@ -67,7 +68,7 @@ export default function CallReport() {
     if ([...Object.values(vals), plan].some(v => v != null && (!Number.isInteger(v) || v < 0))) return setErr('Нужны целые числа от нуля');
     setBusy(true);
     try {
-      const r = await db.from('call_weeks').upsert({ week_start: week, ...vals, note: form.note.trim() || null, updated_at: new Date().toISOString() });
+      const r = await db.from('call_weeks').upsert({ week_start: week, ...vals, note: form.note.trim() || null, next_plan: form.next_plan.trim() || null, updated_at: new Date().toISOString() });
       if (r.error) throw r.error;
       if (plan !== pr.plan) {
         const s = await db.from('settings').upsert({ key: 'call_pr', value: { ...pr, plan } });
@@ -109,12 +110,15 @@ export default function CallReport() {
             <label>План PR-рассылки, всего<input inputMode="numeric" value={form.plan} onChange={e => setForm({ ...form, plan: e.target.value })} /></label>
           </div>
           <label>Примечание к отчёту<input value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} /></label>
+          <label>План на следующую неделю, каждый пункт с новой строки<textarea rows={4} value={form.next_plan} onChange={e => setForm({ ...form, next_plan: e.target.value })} /></label>
           <div className="row"><button className="cta" disabled={busy}>{busy ? 'Сохраняю…' : 'Сохранить'}</button><button type="button" onClick={() => setForm(null)}>Отмена</button></div>
         </form>
       )}
 
+      <WeekReport week={week} ext={{ cur: cur?.orders ?? null, prev: prev?.orders ?? null }} />
+
       <h3 className="sec">Внешняя реклама</h3>
-      {!cur && <p className="note">Цифры за эту неделю ещё не внесены.</p>}
+      {!cur && <p className="note">Цифры по внешней рекламе и PR за эту неделю ещё не внесены.</p>}
       <div className="tiles">
         {METRICS.map(([k, t]) => {
           const a = cur?.[k] ?? null, b = prev?.[k] ?? null;
@@ -144,6 +148,8 @@ export default function CallReport() {
         <div className="tile"><small>Осталось до плана</small><b>{int(left)}</b></div>
       </div>
       <div className="call-bar" role="img" aria-label={`Выполнено ${done}% плана`}><i style={{ width: Math.min(100, done) + '%' }} /></div>
+
+      {cur?.next_plan && <><h3 className="sec">План на следующую неделю</h3><ul className="call-plan">{cur.next_plan.split('\n').filter(x => x.trim()).map((x, i) => <li key={i}>{x}</li>)}</ul></>}
     </>
   );
 }
