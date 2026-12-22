@@ -20,7 +20,7 @@ const chg = (a: N, b: N, f: (n: number) => string) => { if (f !== p1 || a == nul
 const tone = (a: N, b: N, inv = false) => { if (a == null || !b || diff(a, b) === '0%') return ''; return a > b !== inv ? 'pos' : 'neg'; };
 
 export default function WeekReport({ week, ext }: { week: string; ext: { cur: N; prev: N } }) {
-  const { edits } = useCall();
+  const { edits, hidden } = useCall();
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState('');
   const end = addDays(week, 6), pFrom = addDays(week, -7), pEnd = addDays(week, -1), qFrom = addDays(week, -14), qEnd = addDays(week, -8);
@@ -142,7 +142,7 @@ export default function WeekReport({ week, ext }: { week: string; ext: { cur: N;
           <Row id="sales.Выкуплено" name="Выкуплено из заказов недели, WB"><td className="num mut">{show(QW.buySum, rub)}</td><td className="num">{show(PW.buySum, rub)}</td><td className="num">—</td><td className="num b">{show(W.buySum, rub)}</td><td className="num">—</td><Num c={cell('WB', 'buySum', 'Выкуплено')} v={show(W.buySum, rub)} /><td className="num">—</td></Row>
         </tbody>
       </table></div>
-      <p className="note">Выкупы WB считает на дату заказа и догружает до двух недель, поэтому свежая неделя всегда ниже прошлых.</p>
+      {!hidden.includes('sales.Выкуплено') && <p className="note">Выкупы WB считает на дату заказа и догружает до двух недель, поэтому свежая неделя всегда ниже прошлых.</p>}
       </Sec>
 
       <Sec id="s.funnel" title="Воронка и реклама">
