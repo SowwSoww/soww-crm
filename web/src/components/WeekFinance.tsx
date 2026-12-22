@@ -38,8 +38,23 @@ function finance(ops: Rows, week: string, prods: Prod[], mp?: string) {
   return { ...t, margin, profit: margin + t.ads + t.rvw + t.sub };
 }
 
+// Примерные комиссия и логистика: фактические доли за 4 последние закрытые недели из листа «Операции».
+// До 30.11.2026 включительно продажи и комиссия Ozon записаны по двойной цене, лишнее убираем из обеих сумм.
+const FALLBACK: Record<string, { com: number; log: number }> = { WB: { com: 0.34, log: 77 }, Ozon: { com: 0.05, log: 245 } };
+function rates(ops: Rows, upto: string, prods: Prod[], mp: string) {
+  let rev = 0, com = 0, log = 0, qty = 0;
+  for (let i = 0; i < 4; i++) {
+    const w = addDays(upto, -7 * i), x = finance(ops, w, prods, mp);
+    const twice = mp !== 'Ozon' || -x.com < x.rev * 0.12 ? 0 : w < '2026-11-30' ? x.rev / 2 : w === '2026-11-30' ? 4607 : 0;
+    rev += x.rev - twice; com -= x.com + twice; log -= x.log; qty += x.qty;
+  }
+  return rev > 0 && qty > 0 ? { com: com / rev, log: log / qty } : FALLBACK[mp];
+}
+
 const KEYS = ['rev', 'qty', 'com', 'log', 'cogs', 'ads', 'test', 'rvw', 'sub'] as const;
 type Key = typeof KEYS[number];
+// Строки по заказам правятся под своим ключом, чтобы старые правки выручки к ним не применились
+const ek = (k: Key) => (['rev', 'qty', 'com', 'log', 'cogs'].includes(k) ? 'o.' : 'f.') + k;
 
 function selfIn(rows: SelfBuy[], a: string, b: string, mp?: string) {
   let qty = 0, amount = 0;
@@ -88,10 +103,24 @@ export function WeekFinance({ week }: { week: string }) {
   const s1 = `${dm(qw)}–${dm(qe)}`, s2 = `${dm(pw)}–${dm(pe)}`, s3 = `${dm(week)}–${dm(end)}`;
   const last = data.ops?.[0]?.[0] === 'last' ? data.ops[0][1] : '';
   // Исходные цифры площадки, на них накладываются ручные правки, маржа и прибыль считаются заново
-  const raw = (w: string, mp: string) => ({ ...finance(data.ops ?? [], w, data.prods, mp), test: mp === 'WB' ? 0 : data.test.filter(r => r.date >= w && r.date <= addDays(w, 6)).reduce((a, r) => a - r.spend, 0) });
+  const upto = last && last < end ? pw : week;
+  const rate: Record<string, { com: number; log: number }> = { WB: rates(data.ops ?? [], upto, data.prods, 'WB'), Ozon: rates(data.ops ?? [], upto, data.prods, 'Ozon') };
+  // Заказы без отменённых, комиссия и логистика примерные, реклама, отзывы и подписки фактические
+  const byOrders = (w: string, mp: string) => {
+    const x = finance(data.ops ?? [], w, data.prods, mp), noCost = new Set<string>();
+    let rev = 0, qty = 0, cogs = 0;
+    for (const r of data.sales) {
+      if (r.mp !== mp || r.d < w || r.d > addDays(w, 6)) continue;
+      const p = data.prods.find(y => y.id === r.product_id);
+      rev += r.amount; qty += r.qty; cogs -= r.qty * (p?.cost ?? 0);
+      if (r.qty && !p?.cost) noCost.add(p?.name ?? (r.product_id || 'Без артикула'));
+    }
+    return { ...x, rev, qty, cogs, noCost, com: -rev * rate[mp].com, log: -qty * rate[mp].log, any: x.any || qty > 0 };
+  };
+  const raw = (w: string, mp: string) => ({ ...byOrders(w, mp), test: mp === 'WB' ? 0 : data.test.filter(r => r.date >= w && r.date <= addDays(w, 6)).reduce((a, r) => a - r.spend, 0) });
   const fixed = (w: string, mp: string) => {
     const r = raw(w, mp);
-    for (const k of KEYS) { const e = edits[`${w}|${mp}|f.${k}`]; if (e) { r[k] = e.v; r.any = true; } }
+    for (const k of KEYS) { const e = edits[`${w}|${mp}|${ek(k)}`]; if (e) { r[k] = e.v; r.any = true; } }
     return r;
   };
   const f = (w: string, mp?: string) => {
@@ -105,15 +134,15 @@ export function WeekFinance({ week }: { week: string }) {
   const hasTest = T.test || P.test || Q.test;
   type F = typeof T;
   const rows: { t: string; g: (x: F) => N; fmt: (n: number) => string; strong?: boolean; k?: Key; cost?: boolean }[] = [
-    { t: 'Выручка вместе с самовыкупами', g: x => x.rev, fmt: money, k: 'rev' }, { t: 'Продано, шт', g: x => x.qty, fmt: int, k: 'qty' }, { t: 'Средняя цена продажи', g: x => div(x.rev, x.qty), fmt: money },
-    { t: 'Комиссия и эквайринг', g: x => x.com, fmt: money, k: 'com', cost: true }, { t: 'Логистика, хранение, штрафы, прочее', g: x => x.log, fmt: money, k: 'log', cost: true }, { t: 'Себестоимость', g: x => x.cogs, fmt: money, k: 'cogs', cost: true },
+    { t: 'Сумма заказов', g: x => x.rev, fmt: money, k: 'rev' }, { t: 'Заказано, шт', g: x => x.qty, fmt: int, k: 'qty' }, { t: 'Средний чек', g: x => div(x.rev, x.qty), fmt: money },
+    { t: 'Комиссия и эквайринг, примерно', g: x => x.com, fmt: money, k: 'com', cost: true }, { t: 'Логистика и хранение, примерно', g: x => x.log, fmt: money, k: 'log', cost: true }, { t: 'Себестоимость', g: x => x.cogs, fmt: money, k: 'cogs', cost: true },
     { t: 'Маржа до рекламы', g: x => x.margin, fmt: money, strong: true }, { t: 'Реклама внутренняя', g: x => x.ads, fmt: money, k: 'ads', cost: true }, { t: 'в том числе тест Ozon', g: x => x.test, fmt: money, k: 'test', cost: true },
     { t: 'Отзывы', g: x => x.rvw, fmt: money, k: 'rvw' }, { t: 'Подписки', g: x => x.sub, fmt: money, k: 'sub', cost: true },
     { t: 'Прибыль до налога', g: x => x.profit, fmt: money, strong: true }, { t: 'Прибыль без теста Ozon', g: x => x.profit - x.test, fmt: money, strong: true }, { t: 'Рентабельность', g: x => div(x.profit, x.rev), fmt: n => pctOr(n, 1).replace('-', '−') }
   ];
   const now = { WB: raw(week, 'WB'), Ozon: raw(week, 'Ozon') };
   const cell = (x: F, g: (x: F) => N, fmt: (n: number) => string) => (x.any ? show(g(x), fmt) : '—');
-  const src = (mp: 'WB' | 'Ozon', k: Key | undefined, label: string, cost?: boolean): Cell | undefined => k && (k !== 'test' || mp === 'Ozon') ? { k: `${week}|${mp}|f.${k}`, label: `${label}, ${mp}, ${s3}`, raw: now[mp][k], cost } : undefined;
+  const src = (mp: 'WB' | 'Ozon', k: Key | undefined, label: string, cost?: boolean): Cell | undefined => k && (k !== 'test' || mp === 'Ozon') ? { k: `${week}|${mp}|${ek(k)}`, label: `${label}, ${mp}, ${s3}`, raw: now[mp][k], cost } : undefined;
   const S = (a: string, b: string, mp?: string) => {
     const net = total(data.sales, r => r.d >= a && r.d <= b && (!mp || r.mp === mp)), s = selfIn(data.self, a, b, mp);
     return { net: net.amount, netQ: net.qty, self: s.amount, selfQ: s.qty, all: net.amount + s.amount };
@@ -140,7 +169,7 @@ export function WeekFinance({ week }: { week: string }) {
             return <Row key={t} id={'fin.' + t} name={t} className={strong ? 'wf-b' : ''}><td className="num mut">{cell(Q, g, fmt)}</td><td className="num">{cell(P, g, fmt)}</td>{step(P, Q)}<td className="num b">{cell(T, g, fmt)}</td>{step(T, P)}<Num c={src('WB', k, t, cost)} v={cell(W, g, fmt)} />{step(W, PW)}<Num c={src('Ozon', k, t, cost)} v={cell(O, g, fmt)} />{step(O, PO)}</Row>;
           })}</tbody>
         </table></div>
-        <p className="note">По дате операции, из листа «Операции». Самовыкупы не вычтены. Без блогеров, фулфилмента, зарплат и налога.{noCost.length > 0 && ` Нет себестоимости: ${noCost.join(', ')}, прибыль чуть завышена.`}</p>
+        <p className="note">По дате заказа, без отменённых. Комиссия примерная: WB {pctOr(rate.WB.com, 1)}, Ozon {pctOr(rate.Ozon.com, 1)} от заказов. Логистика примерная: WB {rub(rate.WB.log)}, Ozon {rub(rate.Ozon.log)} на штуку. Доли взяты из факта за 4 недели. Часть заказов ещё могут не выкупить, тогда прибыль будет ниже. Реклама, отзывы и подписки по факту. Самовыкупы не вычтены. Без блогеров, фулфилмента, зарплат и налога.{noCost.length > 0 && ` Нет себестоимости: ${noCost.join(', ')}, прибыль завышена.`}</p>
       </>}
 
       </Sec>
