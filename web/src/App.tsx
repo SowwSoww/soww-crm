@@ -23,6 +23,7 @@ import Cards from './pages/Cards';
 import Unit from './pages/Unit';
 import SelfBuyPage from './pages/SelfBuy';
 import CallReport from './pages/CallReport';
+import { SELF_ON } from './reports';
 
 // Разделы, которые появятся на следующих этапах
 const STAGE: Record<string, string> = {};
@@ -40,7 +41,7 @@ export default function App() {
         <Route element={<Layout />}>
           <Route path="/users" element={level('users') !== 'none' ? <Users /> : <Navigate to="/" replace />} />
           <Route path="/account" element={<Account />} />
-          {meta?.modules.filter(m => m.id !== 'users').map(m => (
+          {meta?.modules.filter(m => m.id !== 'users' && (SELF_ON || m.id !== 'self')).map(m => (
             <Route key={m.id} path={`/${m.id}`}
               element={level(m.id) === 'none' ? <Navigate to="/" replace />
                 : m.id === 'api' ? <Connections /> : m.id === 'orders' ? <Orders /> : m.id === 'ref' ? <Products /> : m.id === 'sum' ? <Summary /> : m.id === 'plan' ? <PlanFact /> : m.id === 'stock' ? <Stocks /> : m.id === 'promo' ? <Promo /> : m.id === 'pay' ? <Payments /> : m.id === 'fin' ? <Finance /> : m.id === 'bank' ? <Bank /> : m.id === 'dyn' ? <Dynamics /> : m.id === 'funnel' ? <Funnel /> : m.id === 'sheets' ? <Sheets /> : m.id === 'cards' ? <Cards /> : m.id === 'unit' ? <Unit /> : m.id === 'self' ? <SelfBuyPage /> : m.id === 'call' ? <CallReport />
