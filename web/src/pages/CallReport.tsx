@@ -1,7 +1,8 @@
 import WeekReport from '../components/WeekReport';
 import { CallCtx, EditForm, Sec, plain, type Cell, type Edit } from '../components/CallEdit';
 import { WeekCreators, WeekFinance } from '../components/WeekFinance';
-import WeekPromo, { sumPromo, usePromo } from '../components/WeekPromo';
+import WeekPromo, { sumPromo, usePromo, withEdits } from '../components/WeekPromo';
+import ExtForm from '../components/ExtForm';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { db, msg } from '../db';
 import { useSession } from '../session';
@@ -13,8 +14,8 @@ interface Week { week_start: string; clicks: number | null; carts: number | null
 interface Pr { plan: number; before: number }
 type Key = 'clicks' | 'carts' | 'orders' | 'buyouts';
 const METRICS: [Key, string, string][] = [['clicks', 'Переходы', 'Переходы'], ['carts', 'Корзины', 'Добавления в корзину'], ['orders', 'Заказы', 'Заказы'], ['buyouts', 'Выкупы', 'Выкупы']];
-const FIELDS = ['clicks', 'carts', 'orders', 'buyouts', 'pr_sent'] as const;
-const LABELS: Record<typeof FIELDS[number], string> = { clicks: 'Переходы', carts: 'Корзины', orders: 'Заказы', buyouts: 'Выкупы', pr_sent: 'PR-боксов отправлено за неделю' };
+const FIELDS = ['pr_sent'] as const;
+const LABELS: Record<typeof FIELDS[number], string> = { pr_sent: 'PR-боксов отправлено за неделю' };
 
 const monday = (d: string) => addDays(d, -((new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7));
 const dm = (d: string) => d.slice(8, 10) + '.' + d.slice(5, 7);
@@ -44,6 +45,7 @@ export default function CallReport() {
   const [hidden, setHidden] = useState<string[]>([]);
   const [edits, setEdits] = useState<Record<string, Edit>>({});
   const [cell, setCell] = useState<Cell | null>(null);
+  const [ext, setExt] = useState(false); // форма цифр внешней рекламы
   const [err, setErr] = useState('');
 
   const load = useCallback(async () => {
@@ -67,9 +69,11 @@ export default function CallReport() {
   const prev = rows?.find(r => r.week_start === prevWeek);
   const old = rows?.find(r => r.week_start === oldWeek);
   const posts = usePromo(week);
-  // Внешняя реклама: ручные цифры, если внесены за обе недели, иначе лист «Внешнее продвижение». Источники в одной таблице не смешиваем
-  const byHand = [cur, prev].every(r => METRICS.some(([k]) => r?.[k] != null));
-  const [xCur, xPrev, xOld] = byHand ? [cur, prev, old] : [week, prevWeek, oldWeek].map(w => sumPromo(posts, w));
+  // Внешняя реклама: лист «Внешнее продвижение», поверх него правки из формы «Изменить цифры»
+  const three = [week, prevWeek, oldWeek];
+  const sheet = three.map(w => sumPromo(posts, w));
+  const sums = three.map((w, i) => withEdits(sheet[i], w, edits));
+  const [xCur, xPrev, xOld] = sums.map(s => s && Object.fromEntries(METRICS.map(([k]) => [k, Number.isFinite(s[k]) ? s[k] : null])) as Record<Key, number | null>);
   const oldest = rows?.[0]?.week_start;
   const weeks = [current];
   while (weeks.length < 12 || (oldest && weeks[weeks.length - 1] > oldest)) weeks.push(addDays(weeks[weeks.length - 1], -7));
@@ -107,14 +111,23 @@ export default function CallReport() {
     } catch (x) { setErr(msg(x)); } finally { setBusy(false); }
   };
 
+  const saveExt = async (set: Record<string, Edit | null>) => {
+    setBusy(true); setErr('');
+    try {
+      const next = { ...edits };
+      Object.entries(set).forEach(([k, e]) => { if (e) next[k] = e; else delete next[k]; });
+      await put('call_edits', next); setEdits(next); setExt(false);
+    } catch (x) { setErr(msg(x)); } finally { setBusy(false); }
+  };
+
   const head = (
     <div className="head">
       <h2>Отчёт на созвон</h2>
       <div className="row">
-        <select value={week} onChange={e => { setWeek(e.target.value); setForm(null); setCell(null); }} aria-label="Неделя">
+        <select value={week} onChange={e => { setWeek(e.target.value); setForm(null); setCell(null); setExt(false); }} aria-label="Неделя">
           {weeks.map(w => <option key={w} value={w}>{span(w)}{w === current ? ' (идёт сейчас)' : ''}</option>)}
         </select>
-        {editable && rows && !form && <button className="cta" onClick={open}>{cur ? 'Реклама, PR, план' : 'Внести рекламу и PR'}</button>}
+        {editable && rows && !form && <button className="cta" onClick={open}>{cur ? 'PR и план' : 'Внести PR и план'}</button>}
         {editable && rows && <button aria-pressed={on} onClick={() => { setOn(!on); setCell(null); }}>{on ? 'Готово' : 'Настроить'}</button>}
       </div>
     </div>
@@ -122,7 +135,7 @@ export default function CallReport() {
   if (!rows) return <>{head}{err ? <p className="err">{err}</p> : <p className="mut">Загрузка…</p>}</>;
 
   const fixes = Object.entries(edits).filter(([k]) => [week, prevWeek, oldWeek].includes(k.slice(0, 10)));
-  const both = METRICS.filter(([k]) => xCur?.[k] != null && xPrev?.[k] != null);
+  const both = METRICS.filter(([k]) => xCur?.[k] != null && xPrev?.[k] != null && xCur[k]! > xPrev[k]!);
   const sent = pr.before + rows.filter(r => r.week_start <= week).reduce((a, r) => a + (r.pr_sent ?? 0), 0);
   const left = Math.max(0, pr.plan - sent);
   const done = pr.plan ? Math.round(sent / pr.plan * 100) : 0;
@@ -153,7 +166,9 @@ export default function CallReport() {
       <WeekFinance week={week} />
 
       <Sec id="s.ext" title="Внешняя реклама">
-      <p className="note">{byHand ? 'Переходы и заказы за дни недели, внесены вручную.' : posts && !xCur ? 'За эту неделю публикаций пока нет.' : 'Из листа «Внешнее продвижение», результат публикаций, вышедших за неделю.'}</p>
+      <p className="note">{posts && !xCur ? 'За эту неделю публикаций пока нет.' : 'Из листа «Внешнее продвижение», результат публикаций, вышедших за неделю.'}{fixes.some(([k]) => k.includes('|ext|')) && ' Часть цифр исправлена вручную.'}</p>
+      {editable && posts && !ext && <p><button onClick={() => setExt(true)}>Изменить цифры</button></p>}
+      {ext && <ExtForm key={week} weeks={three.map((w, i) => ({ w, name: span(w), sheet: sheet[i], saved: [cur, prev, old][i] }))} metrics={METRICS.map(([k, t]) => [k, t])} edits={edits} busy={busy} onSave={saveExt} onClose={() => setExt(false)} />}
       <div className="tiles">
         {METRICS.map(([k, t]) => {
           const a = xCur?.[k] ?? null, b = xPrev?.[k] ?? null;
@@ -176,10 +191,10 @@ export default function CallReport() {
       </table></div>
       </Sec>
       {both.length > 0 && <div className="call-sum">{both.map(([k, t]) => <span key={k}><b>{t}</b> {change(xCur![k]!, xPrev![k]!)}</span>)}</div>}
-      {[prev, cur].map(r => r?.note && <p className="note" key={r.week_start}>{span(r.week_start)}: {r.note}</p>)}
+      {[prev, cur].map(r => r?.note && r.clicks == null && <p className="note" key={r.week_start}>{span(r.week_start)}: {r.note}</p>)}
 
       </Sec>
-      <WeekPromo week={week} posts={posts} />
+      <WeekPromo week={week} posts={posts} sums={sums} />
       <WeekCreators week={week} />
 
       <Sec id="s.pr" title="PR-рассылка">
