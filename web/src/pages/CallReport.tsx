@@ -1,4 +1,5 @@
 import WeekReport from '../components/WeekReport';
+import { WeekBloggers, WeekFinance } from '../components/WeekFinance';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { db, msg } from '../db';
 import { useSession } from '../session';
@@ -116,6 +117,7 @@ export default function CallReport() {
       )}
 
       <WeekReport week={week} ext={{ cur: cur?.orders ?? null, prev: prev?.orders ?? null }} />
+      <WeekFinance week={week} />
 
       <h3 className="sec">Внешняя реклама</h3>
       {!cur && <p className="note">Цифры по внешней рекламе и PR за эту неделю ещё не внесены.</p>}
@@ -140,6 +142,8 @@ export default function CallReport() {
       </table></div>
       {both.length > 0 && <div className="call-sum">{both.map(([k, t]) => <span key={k}><b>{t}</b> {change(cur![k]!, prev![k]!)}</span>)}</div>}
       {[prev, cur].map(r => r?.note && <p className="note" key={r.week_start}>{span(r.week_start)}: {r.note}</p>)}
+
+      <WeekBloggers week={week} />
 
       <h3 className="sec">PR-рассылка</h3>
       <div className="tiles">
