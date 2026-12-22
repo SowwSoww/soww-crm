@@ -59,6 +59,7 @@ function AB({ products, funnel, edit, name, setErr }: { products: Product[]; fun
   const [waves, setWaves] = useState<Wave[] | null>(null);
   const [covers, setCovers] = useState<Cover[]>([]);
   const [busy, setBusy] = useState('');
+  const [zoom, setZoom] = useState<{ w: Wave; pid: string } | null>(null);
   const load = async () => {
     const [w, c] = await Promise.all([db.from('cover_waves').select('*').order('date_from'), db.from('cover_tests').select('id,wave_id,product_id,photo').not('wave_id', 'is', null)]);
     if (w.error) return setErr(msg(w.error)); if (c.error) return setErr(msg(c.error));
@@ -98,6 +99,7 @@ function AB({ products, funnel, edit, name, setErr }: { products: Product[]; fun
     return { v: t.adCtr, n: t.ad_views };
   };
   if (!waves) return <p className="mut">Загрузка…</p>;
+  const zoomPhoto = zoom && covers.find(c => c.wave_id === zoom.w.id && c.product_id === zoom.pid)?.photo;
   const per = waves.map((w, i) => {
     // Конец стиля: своя дата «по», иначе день перед следующим стилем, иначе вчера
     const to1 = w.date_to ?? (waves[i + 1] ? addDays(waves[i + 1].date_from, -1) : yest);
@@ -114,7 +116,7 @@ function AB({ products, funnel, edit, name, setErr }: { products: Product[]; fun
 
   return (
     <>
-      <p className="mut">Столбец на стиль обложек: ставишь даты «с» и «по», когда стиль стоял на всех товарах, и вставляешь фото в ячейки: кликни ячейку и нажми Ctrl+V, или дважды кликни и выбери файл. Если «по» пустое, стиль считается до начала следующего стиля или по вчера. CTR рекламы считается сам за этот период. Процент рядом это разница с предыдущим стилем.</p>
+      <p className="mut">Столбец на стиль обложек: ставишь даты «с» и «по», когда стиль стоял на всех товарах, и вставляешь фото в ячейки: кликни пустую ячейку и нажми Ctrl+V, или дважды кликни и выбери файл. Клик по фото открывает его крупно, там же его можно заменить. Если «по» пустое, стиль считается до начала следующего стиля или по вчера. CTR рекламы считается сам за этот период. Процент рядом это разница с предыдущим стилем.</p>
       {edit && <button className="cta" onClick={addWave}>+ Новый стиль</button>}
       {!waves.length ? <div className="card empty"><p className="mut">Стилей пока нет.</p></div> : (
         <div className="tw"><table className="tbl ab-t">
@@ -132,8 +134,9 @@ function AB({ products, funnel, edit, name, setErr }: { products: Product[]; fun
                 const c = covers.find(c => c.wave_id === x.w.id && c.product_id === p.id);
                 return <td key={x.w.id}><div className="ab-cell">
                   <div className="ab-ph" tabIndex={edit ? 0 : -1} onPaste={e => { if (!edit) return; e.preventDefault(); upload(x.w, p.id, e.clipboardData.files[0]); }}
-                    onDoubleClick={e => { if (edit && (e.target as HTMLElement).tagName !== 'INPUT') (e.currentTarget.querySelector('input') as HTMLInputElement)?.click(); }}
-                    title={edit ? 'Кликни и нажми Ctrl+V. Двойной клик: выбрать файл' : undefined}>
+                    onClick={() => c?.photo && setZoom({ w: x.w, pid: p.id })}
+                    onDoubleClick={e => { if (edit && !c?.photo && (e.target as HTMLElement).tagName !== 'INPUT') (e.currentTarget.querySelector('input') as HTMLInputElement)?.click(); }}
+                    title={c?.photo ? 'Открыть крупно' : edit ? 'Кликни и нажми Ctrl+V. Двойной клик: выбрать файл' : undefined}>
                     {busy === x.w.id + p.id ? <span>…</span> : c?.photo ? <img src={c.photo} alt={'Обложка ' + name(p.id)} /> : <span>{edit ? <>Ctrl+V<br />или 2 клика</> : 'нет'}</span>}
                     {edit && <input type="file" accept="image/*" hidden onChange={e => upload(x.w, p.id, e.target.files?.[0])} />}
                   </div>{stats(x, i, p.id)}</div></td>;
@@ -142,6 +145,16 @@ function AB({ products, funnel, edit, name, setErr }: { products: Product[]; fun
             <tr><td>Вывод</td>{per.map(x => <td key={x.w.id}>{edit ? <input className="ab-res" defaultValue={x.w.result ?? ''} placeholder="Вывод" onBlur={e => e.target.value !== (x.w.result ?? '') && patchWave(x.w.id, { result: e.target.value || null })} aria-label="Вывод" /> : x.w.result}</td>)}</tr>
           </tbody>
         </table></div>
+      )}
+      {zoom && zoomPhoto && (
+        <dialog className="ab-zoom" ref={d => { if (d && !d.open) d.showModal(); }} onClose={() => setZoom(null)}
+          onClick={e => e.detail < 2 && e.target === e.currentTarget && setZoom(null)}
+          onPaste={e => { if (!edit) return; e.preventDefault(); upload(zoom.w, zoom.pid, e.clipboardData.files[0]); }}>
+          <div className="ab-zoom-h"><b>{name(zoom.pid)}, {zoom.w.name}</b>
+            {edit && <label className="ab-zoom-r">{busy ? 'Загрузка…' : 'Заменить фото'}<input type="file" accept="image/*" hidden onChange={e => upload(zoom.w, zoom.pid, e.target.files?.[0])} /></label>}
+            <button className="link dark" onClick={() => setZoom(null)} aria-label="Закрыть">✕</button></div>
+          <img src={zoomPhoto} alt={'Обложка ' + name(zoom.pid)} />
+        </dialog>
       )}
       <p className="note">CTR рекламы = клики ÷ показы рекламы. Крупно общий по WB и Ozon, ниже отдельно. «Мало» значит меньше 500 показов, вывод может быть случайным.</p>
     </>
