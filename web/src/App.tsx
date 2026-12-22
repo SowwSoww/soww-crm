@@ -22,6 +22,7 @@ import Sheets from './pages/Sheets';
 import Cards from './pages/Cards';
 import Unit from './pages/Unit';
 import SelfBuyPage from './pages/SelfBuy';
+import CallReport from './pages/CallReport';
 
 // Разделы, которые появятся на следующих этапах
 const STAGE: Record<string, string> = {};
@@ -42,7 +43,7 @@ export default function App() {
           {meta?.modules.filter(m => m.id !== 'users').map(m => (
             <Route key={m.id} path={`/${m.id}`}
               element={level(m.id) === 'none' ? <Navigate to="/" replace />
-                : m.id === 'api' ? <Connections /> : m.id === 'orders' ? <Orders /> : m.id === 'ref' ? <Products /> : m.id === 'sum' ? <Summary /> : m.id === 'plan' ? <PlanFact /> : m.id === 'stock' ? <Stocks /> : m.id === 'promo' ? <Promo /> : m.id === 'pay' ? <Payments /> : m.id === 'fin' ? <Finance /> : m.id === 'bank' ? <Bank /> : m.id === 'dyn' ? <Dynamics /> : m.id === 'funnel' ? <Funnel /> : m.id === 'sheets' ? <Sheets /> : m.id === 'cards' ? <Cards /> : m.id === 'unit' ? <Unit /> : m.id === 'self' ? <SelfBuyPage />
+                : m.id === 'api' ? <Connections /> : m.id === 'orders' ? <Orders /> : m.id === 'ref' ? <Products /> : m.id === 'sum' ? <Summary /> : m.id === 'plan' ? <PlanFact /> : m.id === 'stock' ? <Stocks /> : m.id === 'promo' ? <Promo /> : m.id === 'pay' ? <Payments /> : m.id === 'fin' ? <Finance /> : m.id === 'bank' ? <Bank /> : m.id === 'dyn' ? <Dynamics /> : m.id === 'funnel' ? <Funnel /> : m.id === 'sheets' ? <Sheets /> : m.id === 'cards' ? <Cards /> : m.id === 'unit' ? <Unit /> : m.id === 'self' ? <SelfBuyPage /> : m.id === 'call' ? <CallReport />
                 : <Placeholder title={m.name} stage={STAGE[m.id]} />} />
           ))}
           <Route path="*" element={<Home />} />
