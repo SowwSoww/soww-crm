@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useSession } from '../session';
 import { db, msg, syncFn } from '../db';
+import { SELF_ON } from '../reports';
 
 const fmtTime = (iso: string | null) => {
   if (!iso) return null;
@@ -39,7 +40,7 @@ export default function Layout() {
     } catch (e) { setSyncMsg(msg(e)); } finally { setBusy(false); }
   };
 
-  const visible = meta?.modules.filter(m => level(m.id) !== 'none') ?? [];
+  const visible = meta?.modules.filter(m => level(m.id) !== 'none' && (SELF_ON || m.id !== 'self')) ?? [];
   let group = '';
 
   return (
