@@ -21,7 +21,7 @@ export default function Sheets() {
   const load = async () => {
     const { data, error } = await db.from('sheet_reports').select('tab, rows, updated_at');
     if (error) { setErr(msg(error)); return [] as Sheet[]; }
-    const list = ((data ?? []) as Sheet[]).filter(s => s.tab !== 'Юнит-экономика'); // юнитка живет в своем разделе
+    const list = ((data ?? []) as Sheet[]).filter(s => s.tab !== 'Юнит-экономика' && !s.tab.startsWith('Неделя:')); // юнитка живет в своем разделе, недельные данные в «Отчёте на созвон»
     list.sort((a, b) => (ORDER.indexOf(a.tab) + 99) % 99 - (ORDER.indexOf(b.tab) + 99) % 99);
     setSheets(list);
     if (list.length && !list.some(s => s.tab === 'P&L')) setTab(list[0].tab);
