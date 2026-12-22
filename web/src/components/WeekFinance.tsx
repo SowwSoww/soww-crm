@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { db, msg } from '../db';
 import { Num, Row, Sec, useCall, type Cell } from './CallEdit';
-import { addDays, int, loadSales, loadSelf, monthStart, daysInMonth, pctOr, rub, total, type Sale, type SelfBuy } from '../reports';
+import { SELF_ON, addDays, int, loadSales, loadSelf, monthStart, daysInMonth, pctOr, rub, total, type Sale, type SelfBuy } from '../reports';
 
 // Финрезультат недели, самовыкупы и креаторы для созвона. Блогеры в WeekPromo.
 // Операции и подменные артикулы присылает скрипт из Google таблиц (вкладки «Неделя: …» в sheet_reports).
@@ -144,12 +144,12 @@ export function WeekFinance({ week }: { week: string }) {
       </>}
 
       </Sec>
-      <Sec id="s.self" title="Самовыкупы">
+      {SELF_ON && <Sec id="s.self" title="Самовыкупы">
       <div className="tw"><table className="tbl">
         <thead><tr><th>Показатель</th><th className="num">{s1}</th><th className="num">{s2}</th><th className="num">{s3}</th><th className="num">WB, {s3}</th><th className="num">Ozon, {s3}</th></tr></thead>
         <tbody>{selfRows.map(([t, g]) => <tr key={t}><td>{t}</td>{cols.map((c, i) => <td key={i} className={'num' + (i === 2 ? ' b' : '')}>{g(c)}</td>)}</tr>)}</tbody>
       </table></div>
-      </Sec>
+      </Sec>}
     </>
   );
 }
