@@ -2,7 +2,7 @@ import SelfNote from '../components/SelfNote';
 import { useEffect, useState } from 'react';
 import { db, msg } from '../db';
 import { useSession } from '../session';
-import { addDays, addMonths, daysInMonth, fnTotal, int, loadFunnel, loadPlanRows, loadProducts, planIn, type PlanRow, loadSales, loadSelf, type SelfBuy, monthName, monthStart, mskToday, pct, pctOr, rub, total, type Fn, type Product, type Sale } from '../reports';
+import { SELF_ON, addDays, addMonths, daysInMonth, fnTotal, int, loadFunnel, loadPlanRows, loadProducts, planIn, type PlanRow, loadSales, loadSelf, type SelfBuy, monthName, monthStart, mskToday, pct, pctOr, rub, total, type Fn, type Product, type Sale } from '../reports';
 
 export default function PlanFact() {
   const { level } = useSession();
@@ -104,9 +104,9 @@ export default function PlanFact() {
 
         <div className="tw tall"><table className="tbl big">
           <thead>
-            <tr className="grp-row"><th></th><th colSpan={7}>Заказы</th><th colSpan={6}>Реклама</th><th>Цена</th></tr>
+            <tr className="grp-row"><th></th><th colSpan={SELF_ON ? 7 : 6}>Заказы</th><th colSpan={6}>Реклама</th><th>Цена</th></tr>
             <tr><th>{view === 'day' ? 'День' : 'Неделя'}</th>
-              <th className="num">План</th><th className="num">Факт</th><th className="num">Шт</th><th className="num">Самовыкупы</th><th className="num">% плана</th><th className="num">С начала мес.</th><th className="num">Откл.</th>
+              <th className="num">План</th><th className="num">Факт</th><th className="num">Шт</th>{SELF_ON && <th className="num">Самовыкупы</th>}<th className="num">% плана</th><th className="num">С начала мес.</th><th className="num">Откл.</th>
               <th className="num">Показы</th><th className="num">Клики</th><th className="num">CTR</th><th className="num">Расход</th><th className="num">ДРР</th><th className="num">Стоим. заказа</th>
               <th className="num">СПП</th></tr>
           </thead>
@@ -124,7 +124,7 @@ export default function PlanFact() {
                 <tr key={l.from} className={(future ? 'dim ' : '') + (l.from <= today && today <= l.to ? 'now' : '')}>
                   <td>{l.label}</td>
                   <td className="num">{p ? rub(p) : '—'}</td><td className="num b">{e(rub(f))}</td><td className="num">{e(int(t.qty))}</td>
-                  <td className="num" style={{ color: "#b45309" }}>{!future && sb.amount ? `${int(sb.qty)} шт · ${rub(sb.amount)}` : ''}</td>
+                  {SELF_ON && <td className="num" style={{ color: "#b45309" }}>{!future && sb.amount ? `${int(sb.qty)} шт · ${rub(sb.amount)}` : ''}</td>}
                   <td className={'num ' + (!future && p ? (f < p ? 'neg' : 'pos') : '')}>{!future && p ? pct(f / p) : ''}</td>
                   <td className="num">{e(rub(cumF))}</td>
                   <td className={'num ' + (!future && cumP ? (cumF < cumP ? 'neg' : 'pos') : '')}>{!future && cumP ? rub(cumF - cumP) : ''}</td>
