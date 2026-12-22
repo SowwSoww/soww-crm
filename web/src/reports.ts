@@ -1,5 +1,9 @@
 import { db } from './db';
 
+// Самовыкупы временно выключены (22.12.2026): из заказов не вычитаются, плашки, колонки и раздел скрыты.
+// Чтобы вернуть всё, поставь true. Записи в self_buyouts не удалены.
+export const SELF_ON: boolean = false;
+
 export interface Sale { d: string; mp: string; product_id: string; qty: number; amount: number; cancelled: number; rawQty?: number; rawAmount?: number }
 export interface Product { id: string; name: string; is_active: boolean }
 
@@ -23,6 +27,7 @@ export async function loadSales(from: string, to: string): Promise<Sale[]> {
   if (error) throw error;
   const rows = ((data ?? []) as Sale[]).map(r => ({ ...r, qty: Number(r.qty), amount: Number(r.amount), cancelled: Number(r.cancelled), rawQty: Number(r.qty), rawAmount: Number(r.amount) }));
   // rawQty и rawAmount: до вычета самовыкупов, нужны для средней цены
+  if (!SELF_ON) return rows;
   // Самовыкупы вычитаем из заказов: в отчетах только настоящие продажи, самовыкупы показываем отдельно.
   // Строка «за месяц» (из финотчета, без дат) раскладывается поровну на все дни месяца.
   const self = await loadSelf(monthStart(from), to).catch(() => [] as SelfBuy[]);
