@@ -162,10 +162,10 @@ export default function CallReport() {
       </div>
       <Sec id="s.exttable" title={on ? 'Таблица внешней рекламы' : ''}>
       <div className="tw call-t"><table className="tbl">
-        <thead><tr><th>Показатель</th><th className="num">{span(oldWeek)}</th><th className="num">{span(prevWeek)}</th><th className="num">Изм.</th><th className="num">{span(week)}</th><th className="num">Изм.</th></tr></thead>
+        <thead><tr><th>Показатель</th><th className="num">{span(oldWeek)}</th><th className="num">{span(prevWeek)}</th><th className="num ch">Изм.</th><th className="num">{span(week)}</th><th className="num ch">Изм.</th></tr></thead>
         <tbody>{METRICS.map(([k, , t]) => {
           const a = cur?.[k] ?? null, b = prev?.[k] ?? null, c = old?.[k] ?? null;
-          const step = (x: number | null, y: number | null) => x != null && y != null ? <td className={'num ' + tone(x - y)}>{signed(x - y)}{y ? `, ${share(x, y)}` : ''}</td> : <td className="num">—</td>;
+          const step = (x: number | null, y: number | null) => x != null && y != null ? <td className={'num ch ' + tone(x - y)}>{signed(x - y)}{y ? `, ${share(x, y)}` : ''}</td> : <td className="num ch">—</td>;
           return <tr key={k}><td>{t}</td><td className="num mut">{c == null ? '—' : int(c)}</td><td className="num">{b == null ? '—' : int(b)}</td>{step(b, c)}<td className="num b">{a == null ? '—' : int(a)}</td>{step(a, b)}</tr>;
         })}</tbody>
       </table></div>
