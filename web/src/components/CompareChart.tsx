@@ -1,56 +1,72 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Bucket } from './Charts';
 
-// Сравнение разных показателей на одном графике. Единицы разные, поэтому у каждой группы свой масштаб от минимума до максимума
-export type CompareLine = { id: string; name: string; color: string; group: string; invert?: boolean; skipLast?: boolean; fmt: (n: number) => string; vals: (number | null)[] };
+// Сравнение показателей: у каждого своя дорожка со своей шкалой, даты общие. Столбцы от нуля, линии от минимума до максимума
+export type CompareLine = { id: string; name: string; color: string; group: string; bar?: boolean; invert?: boolean; fmt: (n: number) => string; cell: (n: number) => string; vals: (number | null)[] };
 
 export default function CompareChart({ buckets, lines, partial }: { buckets: Bucket[]; lines: CompareLine[]; partial?: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
-  const W = 900, H = 320, L = 14, R = 14, T = 14, B = 28;
-  const n = buckets.length;
+  const [W, setW] = useState(640);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!box.current) return;
+    const o = new ResizeObserver(e => setW(Math.max(200, Math.round(e[0].contentRect.width))));
+    o.observe(box.current);
+    return () => o.disconnect();
+  }, []);
+  const n = buckets.length, slot = W / Math.max(n, 1);
   const cur = hover != null && hover < n ? hover : Math.max(0, n - (partial ? 2 : 1));
-  const x = (i: number) => (n > 1 ? L + i * (W - L - R) / (n - 1) : W / 2);
-  // Неполную неделю у сумм не рисуем: она сплющила бы весь масштаб
-  const drawn = lines.map(l => (l.skipLast ? { ...l, vals: l.vals.map((v, i) => (i === n - 1 ? null : v)) } : l));
-  const range = new Map<string, [number, number]>();
-  for (const l of drawn) for (const v of l.vals) {
-    if (v == null) continue;
-    const r = range.get(l.group);
-    range.set(l.group, r ? [Math.min(r[0], v), Math.max(r[1], v)] : [v, v]);
-  }
-  const y = (l: CompareLine, v: number) => {
-    const [lo, hi] = range.get(l.group)!;
-    const k = hi > lo ? (v - lo) / (hi - lo) : 0.5;
-    return T + (H - T - B) * (l.invert ? k : 1 - k);
+  const x = (i: number) => (i + 0.5) * slot;
+  const lanes: CompareLine[][] = [];
+  for (const l of lines) { const g = lanes.find(a => a[0].group === l.group); if (g) g.push(l); else lanes.push([l]); }
+  const pick = (e: React.PointerEvent<HTMLDivElement>) => {
+    const b = e.currentTarget.getBoundingClientRect();
+    setHover(Math.min(n - 1, Math.max(0, Math.floor((e.clientX - b.left) / slot))));
   };
-  const every = Math.ceil(n / 14);
-  const pick = (e: React.PointerEvent<SVGSVGElement>) => {
-    const box = e.currentTarget.getBoundingClientRect();
-    const px = (e.clientX - box.left) / box.width * W;
-    setHover(Math.min(n - 1, Math.max(0, Math.round((px - L) / (W - L - R) * (n - 1)))));
-  };
+  const every = Math.ceil(44 / slot);
+  const dates = (
+    <svg width={W} height={22} className="cmp-svg" aria-hidden="true">
+      {buckets.map((b, i) => (i === cur || (i % every === 0 && Math.abs(i - cur) >= every)) &&
+        <text key={b.from} x={Math.min(W - 17, Math.max(17, x(i)))} y={15} textAnchor="middle" className={i === cur ? 'cmp-on' : 'cmp-tx'}>{b.label}</text>)}
+    </svg>
+  );
   return (
-    <>
-      <p className="note">{buckets[cur]?.from === buckets[cur]?.to ? 'День' : 'Неделя с'} {buckets[cur]?.label}. Наведи на график, чтобы увидеть цифры за другую дату.</p>
-      <div className="cmp-vals">{lines.map(l => {
-        const v = l.vals[cur];
-        return <div key={l.id}><i style={{ background: l.color }} /><small>{l.name}</small><b>{v == null ? '—' : l.fmt(v)}</b></div>;
-      })}</div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="chart" role="img" aria-label="Сравнение показателей" onPointerMove={pick} onPointerDown={pick} onPointerLeave={() => setHover(null)}>
-        {[0, 1, 2, 3, 4].map(k => <line key={k} x1={L} x2={W - R} y1={T + (H - T - B) * k / 4} y2={T + (H - T - B) * k / 4} className="grid" />)}
-        {buckets.map((b, i) => i % every === 0 && <text key={b.from} x={x(i)} y={H - 8} textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'} className="ax">{b.label}</text>)}
-        <line x1={x(cur)} x2={x(cur)} y1={T} y2={H - B} className="cmp-cur" />
-        {drawn.map(l => (
-          <g key={l.id}>
-            {l.vals.map((v, i) => {
-              const p = i ? l.vals[i - 1] : null;
-              if (v == null || p == null) return null;
-              return <line key={i} x1={x(i - 1)} y1={y(l, p)} x2={x(i)} y2={y(l, v)} stroke={l.color} strokeWidth="2.5" strokeLinecap="round" />;
-            })}
-            {l.vals.map((v, i) => v == null ? null : <circle key={i} cx={x(i)} cy={y(l, v)} r={i === cur ? 5 : 3} fill={l.color}><title>{`${l.name}, ${buckets[i].label}: ${l.fmt(v)}`}</title></circle>)}
-          </g>
-        ))}
-      </svg>
-    </>
+    <div ref={box} className="cmp" onPointerMove={pick} onPointerDown={pick} onPointerLeave={() => setHover(null)}>
+      {dates}
+      {lanes.map(lane => {
+        const all = lane.flatMap(l => l.vals.filter((v): v is number => v != null));
+        const bar = !!lane[0].bar, T = 20, B = lane.length > 1 ? 20 : 6, H = lane.length > 1 ? 130 : 88;
+        const lo = bar ? 0 : Math.min(...all), hi = Math.max(...all);
+        const y = (l: CompareLine, v: number) => { const k = hi > lo ? (v - lo) / (hi - lo) : bar ? 0 : 0.5; return T + (H - T - B) * (l.invert ? k : 1 - k); };
+        const fits = slot >= Math.max(...lane.flatMap(l => l.vals.map(v => (v == null ? 0 : l.cell(v).length)))) * 6.6 + 4;
+        return (
+          <div key={lane[0].group} className="cmp-lane">
+            <div className="cmp-head">{lane.map(l => { const v = l.vals[cur];
+              return <span key={l.id}><i style={{ background: l.color }} />{l.name} <b>{v == null ? 'нет данных' : l.fmt(v)}</b></span>; })}</div>
+            <svg width={W} height={H} className="cmp-svg" role="img" aria-label={lane.map(l => l.name).join(', ')}>
+              <rect x={cur * slot} y={0} width={slot} height={H} className="cmp-col" />
+              {bar && <line x1={0} x2={W} y1={H - B} y2={H - B} className="cmp-base" />}
+              {lane.map((l, li) => (
+                <g key={l.id}>
+                  {l.vals.map((v, i) => {
+                    if (v == null) return null;
+                    if (bar) { const w = Math.min(slot * 0.62, 40), t = y(l, v);
+                      return <rect key={i} x={x(i) - w / 2} y={t} width={w} height={Math.max(H - B - t, 1)} rx={Math.min(3, w / 4)} fill={l.color} opacity={partial && i === n - 1 ? 0.4 : 1} />; }
+                    const p = i ? l.vals[i - 1] : null;
+                    return <g key={i}>
+                      {p != null && <line x1={x(i - 1)} y1={y(l, p)} x2={x(i)} y2={y(l, v)} stroke={l.color} strokeWidth="2" strokeLinecap="round" />}
+                      <circle cx={x(i)} cy={y(l, v)} r={slot < 14 ? 2 : 4} fill={l.color} />
+                    </g>;
+                  })}
+                  {l.vals.map((v, i) => v != null && (fits || i === cur) &&
+                    <text key={i} x={Math.min(W - l.cell(v).length * 3.6, Math.max(l.cell(v).length * 3.6, x(i)))} y={li ? y(l, v) + 17 : y(l, v) - 7} textAnchor="middle" className={i === cur ? 'cmp-on' : 'cmp-tx'}>{l.cell(v)}</text>)}
+                </g>
+              ))}
+            </svg>
+          </div>
+        );
+      })}
+      {dates}
+    </div>
   );
 }
