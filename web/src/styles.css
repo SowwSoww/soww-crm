@@ -408,3 +408,11 @@ h3.ce-off, tr.ce-off td { opacity: .45; }
 .tbl:has(th.ch) th, .tbl:has(th.ch) td { padding-left: 7px; padding-right: 7px; }
 .ce-ext td input { width: 84px; text-align: right; }
 .ce-ext td small { display: block; font-size: 11px; }
+
+/* Динамика товаров: сравнение показателей */
+.cmp-vals { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 14px; margin: 8px 0; }
+.cmp-vals div { display: grid; grid-template-columns: 10px 1fr; gap: 0 7px; align-items: center; }
+.cmp-vals i { width: 10px; height: 10px; border-radius: 3px; }
+.cmp-vals small { color: var(--mut); font-size: 12px; }
+.cmp-vals b { grid-column: 2; font-size: 15px; }
+.chart .cmp-cur { stroke: var(--mut); stroke-width: 1; stroke-dasharray: 3 3; }
