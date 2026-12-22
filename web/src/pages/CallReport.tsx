@@ -1,4 +1,5 @@
 import WeekReport from '../components/WeekReport';
+import { CallCtx, EditForm, Sec, plain, type Cell, type Edit } from '../components/CallEdit';
 import { WeekBloggers, WeekFinance } from '../components/WeekFinance';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { db, msg } from '../db';
@@ -38,17 +39,24 @@ export default function CallReport() {
   const [pr, setPr] = useState<Pr>({ plan: 0, before: 0 });
   const [form, setForm] = useState<Record<string, string> | null>(null);
   const [busy, setBusy] = useState(false);
+  const [on, setOn] = useState(false); // режим настройки: скрыть лишнее, поправить цифры
+  const [hidden, setHidden] = useState<string[]>([]);
+  const [edits, setEdits] = useState<Record<string, Edit>>({});
+  const [cell, setCell] = useState<Cell | null>(null);
   const [err, setErr] = useState('');
 
   const load = useCallback(async () => {
     const [w, s] = await Promise.all([
       db.from('call_weeks').select('*').order('week_start'),
-      db.from('settings').select('value').eq('key', 'call_pr').maybeSingle()
+      db.from('settings').select('key, value').in('key', ['call_pr', 'call_view', 'call_edits'])
     ]);
     if (w.error) throw w.error;
     if (s.error) throw s.error;
     setRows((w.data ?? []) as Week[]);
-    const v = s.data?.value as Partial<Pr> | undefined;
+    const get = <T,>(k: string) => (s.data ?? []).find(x => x.key === k)?.value as T | undefined;
+    const v = get<Partial<Pr>>('call_pr');
+    setHidden(get<{ hidden: string[] }>('call_view')?.hidden ?? []);
+    setEdits(get<Record<string, Edit>>('call_edits') ?? {});
     setPr({ plan: Number(v?.plan ?? 0), before: Number(v?.before ?? 0) });
   }, []);
   useEffect(() => { load().catch(e => setErr(msg(e))); }, [load]);
@@ -80,29 +88,48 @@ export default function CallReport() {
     } catch (x) { setErr(msg(x)); } finally { setBusy(false); }
   };
 
+  const put = async (key: string, value: unknown) => { const r = await db.from('settings').upsert({ key, value }); if (r.error) throw r.error; };
+  const toggle = (id: string) => {
+    const old = hidden; const next = hidden.includes(id) ? hidden.filter(x => x !== id) : [...hidden, id];
+    setHidden(next); setErr('');
+    put('call_view', { hidden: next }).catch(e => { setHidden(old); setErr(msg(e)); });
+  };
+  const setEdit = async (k: string, e: Edit | null) => {
+    setBusy(true); setErr('');
+    try {
+      const next = { ...edits }; if (e) next[k] = e; else delete next[k];
+      await put('call_edits', next); setEdits(next); setCell(null);
+    } catch (x) { setErr(msg(x)); } finally { setBusy(false); }
+  };
+
   const head = (
     <div className="head">
       <h2>Отчёт на созвон</h2>
       <div className="row">
-        <select value={week} onChange={e => { setWeek(e.target.value); setForm(null); }} aria-label="Неделя">
+        <select value={week} onChange={e => { setWeek(e.target.value); setForm(null); setCell(null); }} aria-label="Неделя">
           {weeks.map(w => <option key={w} value={w}>{span(w)}{w === current ? ' (идёт сейчас)' : ''}</option>)}
         </select>
-        {editable && rows && !form && <button className="cta" onClick={open}>{cur ? 'Изменить цифры' : 'Внести цифры'}</button>}
+        {editable && rows && !form && <button className="cta" onClick={open}>{cur ? 'Реклама, PR, план' : 'Внести рекламу и PR'}</button>}
+        {editable && rows && <button aria-pressed={on} onClick={() => { setOn(!on); setCell(null); }}>{on ? 'Готово' : 'Настроить'}</button>}
       </div>
     </div>
   );
   if (!rows) return <>{head}{err ? <p className="err">{err}</p> : <p className="mut">Загрузка…</p>}</>;
 
+  const fixes = Object.entries(edits).filter(([k]) => [week, prevWeek, oldWeek].includes(k.slice(0, 10)));
   const both = METRICS.filter(([k]) => cur?.[k] != null && prev?.[k] != null);
   const sent = pr.before + rows.filter(r => r.week_start <= week).reduce((a, r) => a + (r.pr_sent ?? 0), 0);
   const left = Math.max(0, pr.plan - sent);
   const done = pr.plan ? Math.round(sent / pr.plan * 100) : 0;
 
   return (
-    <>
+    <CallCtx.Provider value={{ on, edits, hidden, toggle, pick: setCell }}>
       {head}
       <p className="mut">Неделя {span(week)}, сравнение с {span(prevWeek)} и {span(oldWeek)}</p>
       {err && <p className="err">{err}</p>}
+      {on && <p className="note">Скрывай лишние блоки и строки кнопкой рядом с названием. Чтобы поправить цифру, нажми на неё: обведённые можно менять, остальное пересчитается. Другую неделю выбери в списке сверху.</p>}
+      {fixes.length > 0 && <div className="ce-fixes"><b>Исправлено вручную</b>{fixes.map(([k, e]) => <span key={k}>{e.label}: было {plain(e.was)}, стало {plain(e.v)}. {e.why}</span>)}</div>}
+      {on && cell && <EditForm key={cell.k} cell={cell} edit={edits[cell.k]} busy={busy} onSave={e => setEdit(cell.k, e)} onReset={() => setEdit(cell.k, null)} onClose={() => setCell(null)} />}
 
       {form && (
         <form className="card pf" onSubmit={save}>
@@ -120,7 +147,7 @@ export default function CallReport() {
       <WeekReport week={week} ext={{ cur: cur?.orders ?? null, prev: prev?.orders ?? null }} />
       <WeekFinance week={week} />
 
-      <h3 className="sec">Внешняя реклама</h3>
+      <Sec id="s.ext" title="Внешняя реклама">
       {!cur && <p className="note">Цифры по внешней рекламе и PR за эту неделю ещё не внесены.</p>}
       <div className="tiles">
         {METRICS.map(([k, t]) => {
@@ -133,6 +160,7 @@ export default function CallReport() {
           );
         })}
       </div>
+      <Sec id="s.exttable" title={on ? 'Таблица внешней рекламы' : ''}>
       <div className="tw call-t"><table className="tbl">
         <thead><tr><th>Показатель</th><th className="num">{span(oldWeek)}</th><th className="num">{span(prevWeek)}</th><th className="num">Изм.</th><th className="num">{span(week)}</th><th className="num">Изм.</th></tr></thead>
         <tbody>{METRICS.map(([k, , t]) => {
@@ -141,20 +169,23 @@ export default function CallReport() {
           return <tr key={k}><td>{t}</td><td className="num mut">{c == null ? '—' : int(c)}</td><td className="num">{b == null ? '—' : int(b)}</td>{step(b, c)}<td className="num b">{a == null ? '—' : int(a)}</td>{step(a, b)}</tr>;
         })}</tbody>
       </table></div>
+      </Sec>
       {both.length > 0 && <div className="call-sum">{both.map(([k, t]) => <span key={k}><b>{t}</b> {change(cur![k]!, prev![k]!)}</span>)}</div>}
       {[prev, cur].map(r => r?.note && <p className="note" key={r.week_start}>{span(r.week_start)}: {r.note}</p>)}
 
+      </Sec>
       <WeekBloggers week={week} />
 
-      <h3 className="sec">PR-рассылка</h3>
+      <Sec id="s.pr" title="PR-рассылка">
       <div className="tiles">
         <div className="tile"><small>Отправлено</small><b>{int(sent)} / {int(pr.plan)}</b><small>{done}% плана</small></div>
         <div className="tile"><small>За неделю {span(week)}</small><b>{cur?.pr_sent == null ? '—' : signed(cur.pr_sent)}</b>{prev?.pr_sent != null && <small>{span(prevWeek)}: {signed(prev.pr_sent)}</small>}</div>
         <div className="tile"><small>Осталось до плана</small><b>{int(left)}</b></div>
       </div>
       <div className="call-bar" role="img" aria-label={`Выполнено ${done}% плана`}><i style={{ width: Math.min(100, done) + '%' }} /></div>
+      </Sec>
 
       {cur?.next_plan && <><h3 className="sec">План на следующую неделю</h3><ul className="call-plan">{cur.next_plan.split('\n').filter(x => x.trim()).map((x, i) => <li key={i}>{x}</li>)}</ul></>}
-    </>
+    </CallCtx.Provider>
   );
 }
