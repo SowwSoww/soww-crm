@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { daysInMonth, int, loadProducts, loadSelf, monthStart, rub, type Product, type SelfBuy } from '../reports';
+import { SELF_ON, daysInMonth, int, loadProducts, loadSelf, monthStart, rub, type Product, type SelfBuy } from '../reports';
 
 // Плашка «Самовыкупы за период»: показывает, сколько самовыкупов уже вычтено из цифр на странице.
 // Строки «весь месяц» считаются пропорционально дням месяца, попавшим в период.
@@ -28,7 +28,7 @@ export default function SelfNote({ from, to, mp = 'all', product = 'all' }: { fr
   }
   const list = [...by.entries()].sort((a, b) => b[1].amount - a[1].amount);
   const qty = list.reduce((a, [, t]) => a + t.qty, 0), amount = list.reduce((a, [, t]) => a + t.amount, 0);
-  if (!list.length) return null;
+  if (!SELF_ON || !list.length) return null;
   const name = (id: string) => products.find(p => p.id === id)?.name ?? id;
   return (
     <div className="selfnote">
