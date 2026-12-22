@@ -53,9 +53,10 @@ export default function CallReport() {
   }, []);
   useEffect(() => { load().catch(e => setErr(msg(e))); }, [load]);
 
-  const prevWeek = addDays(week, -7);
+  const prevWeek = addDays(week, -7), oldWeek = addDays(week, -14);
   const cur = rows?.find(r => r.week_start === week);
   const prev = rows?.find(r => r.week_start === prevWeek);
+  const old = rows?.find(r => r.week_start === oldWeek);
   const oldest = rows?.[0]?.week_start;
   const weeks = [current];
   while (weeks.length < 12 || (oldest && weeks[weeks.length - 1] > oldest)) weeks.push(addDays(weeks[weeks.length - 1], -7));
@@ -100,7 +101,7 @@ export default function CallReport() {
   return (
     <>
       {head}
-      <p className="mut">Неделя {span(week)}, сравнение с {span(prevWeek)}</p>
+      <p className="mut">Неделя {span(week)}, сравнение с {span(prevWeek)} и {span(oldWeek)}</p>
       {err && <p className="err">{err}</p>}
 
       {form && (
@@ -127,17 +128,17 @@ export default function CallReport() {
           return (
             <div className="tile" key={k}><small>{t}</small>
               <div className="call-nums"><span>{b == null ? '—' : int(b)}</span><i>→</i><b>{a == null ? '—' : int(a)}</b></div>
-              {a != null && b != null && <em className={'dl ' + tone(a - b)}>{b ? share(a, b) + ' к прошлой неделе' : change(a, b)}</em>}
+              {a != null && b != null && <em className={'dl ' + tone(a - b)}>{b ? share(a, b) + ' к ' + span(prevWeek) : change(a, b)}</em>}
             </div>
           );
         })}
       </div>
       <div className="tw call-t"><table className="tbl">
-        <thead><tr><th>Показатель</th><th className="num">{span(prevWeek)}</th><th className="num">{span(week)}</th><th className="num">Изменение</th><th className="num">Динамика</th></tr></thead>
+        <thead><tr><th>Показатель</th><th className="num">{span(oldWeek)}</th><th className="num">{span(prevWeek)}</th><th className="num">Изм.</th><th className="num">{span(week)}</th><th className="num">Изм.</th></tr></thead>
         <tbody>{METRICS.map(([k, , t]) => {
-          const a = cur?.[k] ?? null, b = prev?.[k] ?? null; const ok = a != null && b != null;
-          return <tr key={k}><td>{t}</td><td className="num">{b == null ? '—' : int(b)}</td><td className="num b">{a == null ? '—' : int(a)}</td>
-            <td className="num">{ok ? signed(a - b) : '—'}</td><td className={'num ' + (ok ? tone(a - b) : '')}>{ok ? share(a, b) : '—'}</td></tr>;
+          const a = cur?.[k] ?? null, b = prev?.[k] ?? null, c = old?.[k] ?? null;
+          const step = (x: number | null, y: number | null) => x != null && y != null ? <td className={'num ' + tone(x - y)}>{signed(x - y)}{y ? `, ${share(x, y)}` : ''}</td> : <td className="num">—</td>;
+          return <tr key={k}><td>{t}</td><td className="num mut">{c == null ? '—' : int(c)}</td><td className="num">{b == null ? '—' : int(b)}</td>{step(b, c)}<td className="num b">{a == null ? '—' : int(a)}</td>{step(a, b)}</tr>;
         })}</tbody>
       </table></div>
       {both.length > 0 && <div className="call-sum">{both.map(([k, t]) => <span key={k}><b>{t}</b> {change(cur![k]!, prev![k]!)}</span>)}</div>}
@@ -148,7 +149,7 @@ export default function CallReport() {
       <h3 className="sec">PR-рассылка</h3>
       <div className="tiles">
         <div className="tile"><small>Отправлено</small><b>{int(sent)} / {int(pr.plan)}</b><small>{done}% плана</small></div>
-        <div className="tile"><small>За неделю {span(week)}</small><b>{cur?.pr_sent == null ? '—' : signed(cur.pr_sent)}</b>{prev?.pr_sent != null && <small>неделей раньше {signed(prev.pr_sent)}</small>}</div>
+        <div className="tile"><small>За неделю {span(week)}</small><b>{cur?.pr_sent == null ? '—' : signed(cur.pr_sent)}</b>{prev?.pr_sent != null && <small>{span(prevWeek)}: {signed(prev.pr_sent)}</small>}</div>
         <div className="tile"><small>Осталось до плана</small><b>{int(left)}</b></div>
       </div>
       <div className="call-bar" role="img" aria-label={`Выполнено ${done}% плана`}><i style={{ width: Math.min(100, done) + '%' }} /></div>
