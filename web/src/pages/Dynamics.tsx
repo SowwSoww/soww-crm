@@ -15,15 +15,10 @@ type Kind = 'sum' | 'ratio' | 'pos' | 'price';
 type Metric = { id: string; t: string; kind: Kind; v: (a: Agg) => number | null; fmt: (n: number) => string; cell?: (n: number) => string; note?: string };
 
 const pct1 = (n: number) => pctOr(n, 1);
-// Цвета показателей на графике сравнения
-const MCOLOR: Record<string, string> = {
-  amount: '#0f766e', qty: '#00a86b', price: '#dc2626', priceSpp: '#f59e0b', clicks: '#3b82f6', carts: '#8b5cf6', toCart: '#ec4899',
-  toOrder: '#0ea5e9', buyouts: '#84cc16', buyoutRate: '#a16207', adCtr: '#14b8a6', spend: '#64748b', drr: '#334155', pos: '#c026d3'
-};
 const CMP_KEY = 'soww-dyn-compare';
 const CMP_DEF = ['qty', 'clicks', 'carts', 'toCart', 'price', 'priceSpp'];
 const readCmp = (): string[] => {
-  try { const v = JSON.parse(localStorage.getItem(CMP_KEY) || 'null'); return Array.isArray(v) ? v.filter(x => x in MCOLOR) : CMP_DEF; } catch { return CMP_DEF; }
+  try { const v = JSON.parse(localStorage.getItem(CMP_KEY) || 'null'); return Array.isArray(v) ? v.filter(x => METRICS.some(m => m.id === x)) : CMP_DEF; } catch { return CMP_DEF; }
 };
 const METRICS: Metric[] = [
   { id: 'amount', t: 'Заказы, ₽', kind: 'sum', v: a => a.amount, fmt: rub, cell: short },
@@ -92,8 +87,7 @@ export default function Dynamics() {
     <SelfNote from={start} to={end} mp={mp} />
   </>);
   const chips = compare ? (
-    <div className="chips">{METRICS.map(m => <button key={m.id} aria-pressed={picked.includes(m.id)} onClick={() => toggle(m.id)}
-      style={picked.includes(m.id) ? { background: MCOLOR[m.id], borderColor: MCOLOR[m.id] } : undefined}>{m.t}</button>)}</div>
+    <div className="chips">{METRICS.map(m => <button key={m.id} aria-pressed={picked.includes(m.id)} onClick={() => toggle(m.id)}>{m.t}</button>)}</div>
   ) : (
     <div className="chips">{METRICS.map(m => <button key={m.id} aria-pressed={m.id === mid} onClick={() => setMid(m.id)}>{m.t}</button>)}</div>
   );
@@ -138,8 +132,8 @@ export default function Dynamics() {
       const raw = aggs.map(a => { const v = m.v(a); return v == null || !Number.isFinite(v) ? null : v; });
       // Нули до первых данных это «еще не собирали», а не ноль
       const first = raw.findIndex(v => !!v);
-      return { id: m.id, name: m.t, color: MCOLOR[m.id], fmt: m.fmt, invert: m.kind === 'pos', group: m.kind === 'price' ? 'price' : m.id,
-        skipLast: partial && m.kind === 'sum', vals: raw.map((v, i) => (m.kind === 'sum' && (first < 0 || i < first) ? null : v)) };
+      return { id: m.id, name: m.t, color: m.id === 'priceSpp' ? '#ea7a0c' : m.kind === 'sum' ? '#00a86b' : '#2563eb', bar: m.kind === 'sum', fmt: m.fmt, cell: m.cell ?? m.fmt, invert: m.kind === 'pos', group: m.kind === 'price' ? 'price' : m.id,
+        vals: raw.map((v, i) => (m.kind === 'sum' && (first < 0 || i < first) ? null : v)) };
     });
     return (
       <>
@@ -154,9 +148,9 @@ export default function Dynamics() {
             </select>
           </div>
           {!lines.length ? <p className="mut">Выбери показатели выше, и они появятся на графике.</p> : <CompareChart buckets={buckets} lines={lines} partial={partial} />}
-          <p className="note">У каждой линии свой масштаб: верх графика это ее максимум за период, низ ее минимум. Смотри, что растет и падает вместе, а размер изменений проверяй по цифрам. Обе цены в одном масштабе, поэтому расстояние между ними это СПП.</p>
+          <p className="note">Даты у всех показателей общие: смотри по вертикали, что менялось в одну и ту же неделю или день. Наведи на график или нажми на дату, и сверху каждой дорожки появятся точные цифры. У цен и процентов шкала начинается не с нуля, чтобы были видны изменения.</p>
           {!focus && (picked.includes('price') || picked.includes('priceSpp')) && <p className="note">По всем товарам средняя цена зависит и от того, что именно заказывали. Чтобы увидеть влияние цены, выбери один товар.</p>}
-          {partial && <p className="note">Последняя неделя неполная, по {dm(end)}, поэтому у сумм ее нет на графике, цифры есть в таблице.</p>}
+          {partial && <p className="note">Последняя неделя неполная, по {dm(end)}, ее столбцы бледные.</p>}
         </div>
         {lines.length > 0 && <>
           <h4 className="sec">Цифры по {step === 'week' ? 'неделям' : 'дням'}</h4>
