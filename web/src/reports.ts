@@ -1,6 +1,6 @@
 import { db } from './db';
 
-export interface Sale { d: string; mp: string; product_id: string; qty: number; amount: number; cancelled: number }
+export interface Sale { d: string; mp: string; product_id: string; qty: number; amount: number; cancelled: number; rawQty?: number; rawAmount?: number }
 export interface Product { id: string; name: string; is_active: boolean }
 
 // Даты считаем по Москве, как в кабинетах маркетплейсов
@@ -21,7 +21,8 @@ export const sign = (n: number) => (n > 0 ? '+' : '') + Math.round(n * 100) + '%
 export async function loadSales(from: string, to: string): Promise<Sale[]> {
   const { data, error } = await db.rpc('sales_daily', { p_from: from, p_to: to });
   if (error) throw error;
-  const rows = ((data ?? []) as Sale[]).map(r => ({ ...r, qty: Number(r.qty), amount: Number(r.amount), cancelled: Number(r.cancelled) }));
+  const rows = ((data ?? []) as Sale[]).map(r => ({ ...r, qty: Number(r.qty), amount: Number(r.amount), cancelled: Number(r.cancelled), rawQty: Number(r.qty), rawAmount: Number(r.amount) }));
+  // rawQty и rawAmount: до вычета самовыкупов, нужны для средней цены
   // Самовыкупы вычитаем из заказов: в отчетах только настоящие продажи, самовыкупы показываем отдельно.
   // Строка «за месяц» (из финотчета, без дат) раскладывается поровну на все дни месяца.
   const self = await loadSelf(monthStart(from), to).catch(() => [] as SelfBuy[]);
