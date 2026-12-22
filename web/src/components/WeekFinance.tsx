@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { db, msg } from '../db';
+import { Num, Row, Sec, useCall, type Cell } from './CallEdit';
 import { addDays, int, loadSales, loadSelf, monthStart, daysInMonth, pctOr, rub, total, type Sale, type SelfBuy } from '../reports';
 
 // Финрезультат недели, самовыкупы, блогеры и креаторы для созвона.
@@ -36,6 +37,9 @@ function finance(ops: Rows, week: string, prods: Prod[], mp?: string) {
   const margin = t.rev + t.com + t.log + t.cogs;
   return { ...t, margin, profit: margin + t.ads + t.rvw + t.sub };
 }
+
+const KEYS = ['rev', 'qty', 'com', 'log', 'cogs', 'ads', 'test', 'rvw', 'sub'] as const;
+type Key = typeof KEYS[number];
 
 function selfIn(rows: SelfBuy[], a: string, b: string, mp?: string) {
   let qty = 0, amount = 0;
@@ -77,22 +81,39 @@ function useWeek(week: string) {
 
 export function WeekFinance({ week }: { week: string }) {
   const { data, err } = useWeek(week);
+  const { edits } = useCall();
   if (err) return <p className="err">{err}</p>;
   if (!data) return <p className="mut">Загрузка…</p>;
   const end = addDays(week, 6), pw = addDays(week, -7), pe = addDays(week, -1), qw = addDays(week, -14), qe = addDays(week, -8);
   const s1 = `${dm(qw)}–${dm(qe)}`, s2 = `${dm(pw)}–${dm(pe)}`, s3 = `${dm(week)}–${dm(end)}`;
   const last = data.ops?.[0]?.[0] === 'last' ? data.ops[0][1] : '';
-  const f = (w: string, mp?: string) => ({ ...finance(data.ops ?? [], w, data.prods, mp), test: mp === 'WB' ? 0 : data.test.filter(r => r.date >= w && r.date <= addDays(w, 6)).reduce((a, r) => a - r.spend, 0) });
+  // Исходные цифры площадки, на них накладываются ручные правки, маржа и прибыль считаются заново
+  const raw = (w: string, mp: string) => ({ ...finance(data.ops ?? [], w, data.prods, mp), test: mp === 'WB' ? 0 : data.test.filter(r => r.date >= w && r.date <= addDays(w, 6)).reduce((a, r) => a - r.spend, 0) });
+  const fixed = (w: string, mp: string) => {
+    const r = raw(w, mp);
+    for (const k of KEYS) { const e = edits[`${w}|${mp}|f.${k}`]; if (e) { r[k] = e.v; r.any = true; } }
+    return r;
+  };
+  const f = (w: string, mp?: string) => {
+    const list = mp ? [fixed(w, mp)] : [fixed(w, 'WB'), fixed(w, 'Ozon')];
+    const t = { rev: 0, qty: 0, com: 0, log: 0, cogs: 0, ads: 0, test: 0, rvw: 0, sub: 0, noCost: new Set<string>(), any: false };
+    for (const x of list) { for (const k of KEYS) t[k] += x[k]; x.noCost.forEach(n => t.noCost.add(n)); t.any = t.any || x.any; }
+    const margin = t.rev + t.com + t.log + t.cogs;
+    return { ...t, margin, profit: margin + t.ads + t.rvw + t.sub };
+  };
   const W = f(week, 'WB'), O = f(week, 'Ozon'), T = f(week), P = f(pw), Q = f(qw);
   const hasTest = T.test || P.test || Q.test;
   type F = typeof T;
-  const rows: [string, (x: F) => N, (n: number) => string, boolean?][] = [
-    ['Выручка вместе с самовыкупами', x => x.rev, money], ['Продано, шт', x => x.qty, int], ['Средняя цена продажи', x => div(x.rev, x.qty), money],
-    ['Комиссия и эквайринг', x => x.com, money], ['Логистика, хранение, штрафы, прочее', x => x.log, money], ['Себестоимость', x => x.cogs, money],
-    ['Маржа до рекламы', x => x.margin, money, true], ['Реклама внутренняя', x => x.ads, money], ...(hasTest ? [['   в том числе тест Ozon', (x: F) => x.test, money] as [string, (x: F) => N, (n: number) => string]] : []), ['Отзывы', x => x.rvw, money], ['Подписки', x => x.sub, money],
-    ['Прибыль до налога', x => x.profit, money, true], ...(hasTest ? [['Прибыль без теста Ozon', (x: F) => x.profit - x.test, money, true] as [string, (x: F) => N, (n: number) => string, boolean]] : []), ['Рентабельность', x => div(x.profit, x.rev), n => pctOr(n, 1).replace('-', '−')]
+  const rows: { t: string; g: (x: F) => N; fmt: (n: number) => string; strong?: boolean; k?: Key; cost?: boolean }[] = [
+    { t: 'Выручка вместе с самовыкупами', g: x => x.rev, fmt: money, k: 'rev' }, { t: 'Продано, шт', g: x => x.qty, fmt: int, k: 'qty' }, { t: 'Средняя цена продажи', g: x => div(x.rev, x.qty), fmt: money },
+    { t: 'Комиссия и эквайринг', g: x => x.com, fmt: money, k: 'com', cost: true }, { t: 'Логистика, хранение, штрафы, прочее', g: x => x.log, fmt: money, k: 'log', cost: true }, { t: 'Себестоимость', g: x => x.cogs, fmt: money, k: 'cogs', cost: true },
+    { t: 'Маржа до рекламы', g: x => x.margin, fmt: money, strong: true }, { t: 'Реклама внутренняя', g: x => x.ads, fmt: money, k: 'ads', cost: true }, { t: 'в том числе тест Ozon', g: x => x.test, fmt: money, k: 'test', cost: true },
+    { t: 'Отзывы', g: x => x.rvw, fmt: money, k: 'rvw' }, { t: 'Подписки', g: x => x.sub, fmt: money, k: 'sub', cost: true },
+    { t: 'Прибыль до налога', g: x => x.profit, fmt: money, strong: true }, { t: 'Прибыль без теста Ozon', g: x => x.profit - x.test, fmt: money, strong: true }, { t: 'Рентабельность', g: x => div(x.profit, x.rev), fmt: n => pctOr(n, 1).replace('-', '−') }
   ];
+  const now = { WB: raw(week, 'WB'), Ozon: raw(week, 'Ozon') };
   const cell = (x: F, g: (x: F) => N, fmt: (n: number) => string) => (x.any ? show(g(x), fmt) : '—');
+  const src = (mp: 'WB' | 'Ozon', k: Key | undefined, label: string, cost?: boolean): Cell | undefined => k && (k !== 'test' || mp === 'Ozon') ? { k: `${week}|${mp}|f.${k}`, label: `${label}, ${mp}, ${s3}`, raw: now[mp][k], cost } : undefined;
   const S = (a: string, b: string, mp?: string) => {
     const net = total(data.sales, r => r.d >= a && r.d <= b && (!mp || r.mp === mp)), s = selfIn(data.self, a, b, mp);
     return { net: net.amount, netQ: net.qty, self: s.amount, selfQ: s.qty, all: net.amount + s.amount };
@@ -105,28 +126,30 @@ export function WeekFinance({ week }: { week: string }) {
   const noCost = [...T.noCost];
   return (
     <>
-      <h3 className="sec">Финрезультат</h3>
+      <Sec id="s.fin" title="Финрезультат">
       {!data.ops ? <p className="note">Операции из Google таблицы ещё не пришли.</p> : <>
         {last && last < end && <p className="note">Операции в таблице по {dm(last)}, неделя неполная. Запусти «Обновить всё» в таблице SOWW.</p>}
         <div className="tw"><table className="tbl">
           <thead><tr><th>Показатель</th><th className="num">{s1}</th><th className="num">{s2}</th><th className="num">Изм.</th><th className="num">{s3}</th><th className="num">Изм.</th><th className="num">WB, {s3}</th><th className="num">Ozon, {s3}</th></tr></thead>
-          <tbody>{rows.map(([t, g, fmt, strong]) => {
+          <tbody>{rows.filter(r => hasTest || !r.t.includes('тест')).map(({ t, g, fmt, strong, k, cost }) => {
             const step = (x: F, y: F) => {
               const a = g(x), b = g(y); const d = x.any && y.any && a != null && b != null ? a - b : null;
               const text = d == null ? '—' : !d ? '0' : t === 'Рентабельность' ? (d > 0 ? '+' : '−') + String(Math.abs(Math.round(d * 1000) / 10)).replace('.', ',') + ' п.п.' : (d > 0 ? '+' : '') + fmt(d).replace('-', '−');
               return <td className={'num ' + (strong && d ? (d > 0 ? 'pos' : 'neg') : '')}>{text}</td>;
             };
-            return <tr key={t} className={strong ? 'wf-b' : ''}><td>{t}</td><td className="num mut">{cell(Q, g, fmt)}</td><td className="num">{cell(P, g, fmt)}</td>{step(P, Q)}<td className="num b">{cell(T, g, fmt)}</td>{step(T, P)}<td className="num">{cell(W, g, fmt)}</td><td className="num">{cell(O, g, fmt)}</td></tr>;
+            return <Row key={t} id={'fin.' + t} name={t} className={strong ? 'wf-b' : ''}><td className="num mut">{cell(Q, g, fmt)}</td><td className="num">{cell(P, g, fmt)}</td>{step(P, Q)}<td className="num b">{cell(T, g, fmt)}</td>{step(T, P)}<Num c={src('WB', k, t, cost)} v={cell(W, g, fmt)} /><Num c={src('Ozon', k, t, cost)} v={cell(O, g, fmt)} /></Row>;
           })}</tbody>
         </table></div>
         <p className="note">По дате операции, из листа «Операции». Самовыкупы не вычтены. Без блогеров, фулфилмента, зарплат и налога.{noCost.length > 0 && ` Нет себестоимости: ${noCost.join(', ')}, прибыль чуть завышена.`}</p>
       </>}
 
-      <h3 className="sec">Самовыкупы</h3>
+      </Sec>
+      <Sec id="s.self" title="Самовыкупы">
       <div className="tw"><table className="tbl">
         <thead><tr><th>Показатель</th><th className="num">{s1}</th><th className="num">{s2}</th><th className="num">{s3}</th><th className="num">WB, {s3}</th><th className="num">Ozon, {s3}</th></tr></thead>
         <tbody>{selfRows.map(([t, g]) => <tr key={t}><td>{t}</td>{cols.map((c, i) => <td key={i} className={'num' + (i === 2 ? ' b' : '')}>{g(c)}</td>)}</tr>)}</tbody>
       </table></div>
+      </Sec>
     </>
   );
 }
@@ -157,8 +180,7 @@ export function WeekBloggers({ week }: { week: string }) {
 
   return (
     <>
-      {fits && paid.length > 0 && <>
-        <h3 className="sec">Блогеры</h3>
+      {fits && paid.length > 0 && <Sec id="s.blog" title="Блогеры">
         <p className="note">Отчёт из таблицы SOWW_PR new за {dm(from)}–{dm(to)}: {paid.length} платных публикаций, {barter} по бартеру.</p>
         <div className="tw"><table className="tbl">
           <thead><tr><th>Блогер</th><th>Формат</th><th className="num">Затраты</th><th className="num">Просмотры</th><th className="num">CPM</th><th className="num">Переходы</th><th className="num">Корзины</th><th className="num">Заказы</th><th className="num">Выкупы</th></tr></thead>
@@ -167,9 +189,8 @@ export function WeekBloggers({ week }: { week: string }) {
             <tr className="wf-b"><td>Итого</td><td /><td className="num">{rub(add('cost'))}</td><td className="num">{int(add('views'))}</td><td className="num">{show(div(add('cost') * 1000, add('views')), rub)}</td><td className="num">{int(add('clicks'))}</td><td className="num">{int(add('carts'))}</td><td className="num">{int(add('orders'))}</td><td className="num">{int(add('buy'))}</td></tr>
           </tbody>
         </table></div>
-      </>}
-      {arts.length > 0 && <>
-        <h3 className="sec">Креаторы и подменные артикулы</h3>
+      </Sec>}
+      {arts.length > 0 && <Sec id="s.arts" title="Креаторы и подменные артикулы">
         <p className="note">Накопленный итог последней выгрузки WB, не за неделю: в выгрузке нет дат. Активных креаторов {active}.{top.length > 0 && ` Лидеры по заказам: ${top.map(x => `${x.n} (${x.s.orders})`).join(', ')}.`}</p>
         <div className="tw"><table className="tbl">
           <thead><tr><th>Источник</th><th className="num">Переходы</th><th className="num">Корзины</th><th className="num">Заказы</th><th className="num">Выкупы</th><th className="num">В заказ</th></tr></thead>
@@ -178,7 +199,7 @@ export function WeekBloggers({ week }: { week: string }) {
             {ids.map(id => line(data.prods.find(p => p.id === id)?.name ?? id, arts.filter(r => r.prod === id)))}
           </tbody>
         </table></div>
-      </>}
+      </Sec>}
       {data.at && <p className="note">Из Google таблиц, получено {new Date(data.at).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.</p>}
     </>
   );

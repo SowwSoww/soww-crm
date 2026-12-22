@@ -1,4 +1,5 @@
 import SelfNote from './SelfNote';
+import { Num, Row, Sec, useCall, type Cell } from './CallEdit';
 import { useEffect, useState } from 'react';
 import { msg } from '../db';
 import { addDays, addMonths, fnTotal, int, loadFunnel, loadPlanRows, loadProducts, loadSales, monthStart, mskToday, pctOr, planIn, rub, total, type Fn, type PlanRow, type Product, type Sale } from '../reports';
@@ -19,6 +20,7 @@ const chg = (a: N, b: N, f: (n: number) => string) => { if (f !== p1 || a == nul
 const tone = (a: N, b: N, inv = false) => { if (a == null || !b || diff(a, b) === '0%') return ''; return a > b !== inv ? 'pos' : 'neg'; };
 
 export default function WeekReport({ week, ext }: { week: string; ext: { cur: N; prev: N } }) {
+  const { edits, hidden } = useCall();
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState('');
   const end = addDays(week, 6), pFrom = addDays(week, -7), pEnd = addDays(week, -1), qFrom = addDays(week, -14), qEnd = addDays(week, -8);
@@ -37,16 +39,28 @@ export default function WeekReport({ week, ext }: { week: string; ext: { cur: N;
   if (!data || data.week !== week) return <p className="mut">Загрузка…</p>;
   const { sales, fn, plan, products } = data;
 
+  // Исходные цифры площадки за неделю. Ручные правки накладываются на них, всё остальное считается заново
+  const raw = (a: string, b: string, mp?: string, id?: string) => {
+    const ok = (r: { d: string; mp: string; product_id: string }) => r.d >= a && r.d <= b && (!mp || r.mp === mp) && (id == null || r.product_id === id);
+    const t = total(sales, ok), x = fnTotal(fn, ok);
+    return { amount: t.amount, qty: t.qty, ad: x.ad_spend, adViews: x.ad_views, adClicks: x.ad_clicks, adOrders: fn.filter(ok).reduce((n, r) => n + r.ad_orders, 0), clicks: x.clicks, carts: x.carts, orders: x.wbOrders, buySum: x.buyouts_sum };
+  };
+  type Raw = ReturnType<typeof raw>; type Key = keyof Raw;
+  const fixed = (a: string, b: string, mp: string) => {
+    const r = raw(a, b, mp);
+    (Object.keys(r) as Key[]).forEach(k => { r[k] = edits[`${a}|${mp}|s.${k}`]?.v ?? r[k]; });
+    return r;
+  };
   const calc = (a: string, b: string, mp?: string, id?: string) => {
-    const s = total(sales, r => r.d >= a && r.d <= b && (!mp || r.mp === mp) && (id == null || r.product_id === id));
-    const f = fnTotal(fn, r => r.d >= a && r.d <= b && (!mp || r.mp === mp) && (id == null || r.product_id === id));
-    const adOrders = fn.filter(r => r.d >= a && r.d <= b && (!mp || r.mp === mp) && (id == null || r.product_id === id)).reduce((x, r) => x + r.ad_orders, 0);
-    const ad = f.ad_spend || null;
+    let r: Raw;
+    if (id != null) r = raw(a, b, mp, id);
+    else if (mp) r = fixed(a, b, mp);
+    else { const w = fixed(a, b, 'WB'), o = fixed(a, b, 'Ozon'); r = { ...w }; (Object.keys(r) as Key[]).forEach(k => { r[k] = w[k] + o[k]; }); }
+    const ad = r.ad || null;
     return {
-      amount: s.amount || null, qty: s.qty || null, ad, drr: div(ad, s.amount), adViews: f.ad_views || null, adClicks: f.ad_clicks || null, adOrders: adOrders || null,
-      adCtr: div(f.ad_clicks, f.ad_views), cpm: div(f.ad_spend * 1000, f.ad_views), cpc: div(ad, f.ad_clicks), cpo: div(ad, adOrders),
-      clicks: f.clicks || null, carts: f.carts || null, orders: f.clicks ? f.wbOrders : null, toCart: f.toCart, toOrder: f.toOrder, all: f.clicks ? div(f.wbOrders, f.clicks) : null,
-      buyouts: f.buyouts || null, buySum: f.buyouts_sum || null
+      amount: r.amount || null, qty: r.qty || null, ad, drr: div(ad, r.amount), adViews: r.adViews || null, adClicks: r.adClicks || null, adOrders: r.adOrders || null,
+      adCtr: div(r.adClicks, r.adViews), cpm: div(r.ad * 1000, r.adViews), cpc: div(ad, r.adClicks), cpo: div(ad, r.adOrders),
+      clicks: r.clicks || null, carts: r.carts || null, orders: r.clicks ? r.orders : null, toCart: div(r.carts, r.clicks), toOrder: div(r.orders, r.carts), all: div(r.orders, r.clicks), buySum: r.buySum || null
     };
   };
   type C = ReturnType<typeof calc>;
@@ -55,11 +69,11 @@ export default function WeekReport({ week, ext }: { week: string; ext: { cur: N;
   const planW = planIn(plan, week, end) || null, planP = planIn(plan, pFrom, pEnd) || null, planQ = planIn(plan, qFrom, qEnd) || null;
   const running = end >= mskToday();
 
-  const rows: { t: string; f: (c: C) => N; fmt: (n: number) => string; inv?: boolean; flat?: boolean }[] = [
-    { t: 'Сумма заказов', f: c => c.amount, fmt: rub },
-    { t: 'Заказано, шт', f: c => c.qty, fmt: int },
+  const rows: { t: string; f: (c: C) => N; fmt: (n: number) => string; inv?: boolean; flat?: boolean; k?: Key }[] = [
+    { t: 'Сумма заказов', f: c => c.amount, fmt: rub, k: 'amount' },
+    { t: 'Заказано, шт', f: c => c.qty, fmt: int, k: 'qty' },
     { t: 'Средний чек', f: c => div(c.amount, c.qty), fmt: rub },
-    { t: 'Реклама внутренняя', f: c => c.ad, fmt: rub, flat: true },
+    { t: 'Реклама внутренняя', f: c => c.ad, fmt: rub, flat: true, k: 'ad' },
     { t: 'ДРР, реклама к заказам', f: c => c.drr, fmt: p1, inv: true }
   ];
 
@@ -85,17 +99,19 @@ export default function WeekReport({ week, ext }: { week: string; ext: { cur: N;
   // Три недели рядом: позапрошлая, прошлая с изменением, выбранная с изменением
   const s1 = `${dm(qFrom)}–${dm(qEnd)}`, s2 = `${dm(pFrom)}–${dm(pEnd)}`, s3 = `${dm(week)}–${dm(end)}`;
   const heads = <><th className="num">{s1}</th><th className="num">{s2}</th><th className="num">Изм.</th><th className="num">{s3}</th><th className="num">Изм.</th></>;
-  const three = (q: N, p: N, c: N, f: (n: number) => string, inv?: boolean) => <>
+  const rawNow = { WB: raw(week, end, 'WB'), Ozon: raw(week, end, 'Ozon') };
+  const cell = (mp: 'WB' | 'Ozon', k: Key | undefined, label: string): Cell | undefined => k && { k: `${week}|${mp}|s.${k}`, label: `${label}, ${mp}, ${s3}`, raw: rawNow[mp][k] };
+  const three = (q: N, p: N, c: N, f: (n: number) => string, inv?: boolean, e?: Cell) => <>
     <td className="num mut">{show(q, f)}</td>
     <td className="num">{show(p, f)}</td><td className={'num ' + (inv === undefined ? '' : tone(p, q, inv))}>{chg(p, q, f)}</td>
-    <td className="num b">{show(c, f)}</td><td className={'num ' + (inv === undefined ? '' : tone(c, p, inv))}>{chg(c, p, f)}</td>
+    <Num c={e} v={show(c, f)} className="b" /><td className={'num ' + (inv === undefined ? '' : tone(c, p, inv))}>{chg(c, p, f)}</td>
   </>;
   const Card = ({ t, v, sub, a, b, inv }: { t: string; v: string; sub: string; a: N; b: N; inv?: boolean }) => (
     <div className="tile"><small>{t}</small><b className="wr-big">{v}</b><em className={'dl ' + tone(a, b, inv)}>{sub}</em></div>
   );
-  const List = ({ c, p, q, rows }: { c: C; p: C; q: C; rows: [string, (x: C) => N, (n: number) => string, boolean?][] }) => (
+  const List = ({ id, mp, c, p, q, rows }: { id: string; mp: 'WB' | 'Ozon'; c: C; p: C; q: C; rows: [string, (x: C) => N, (n: number) => string, boolean?, Key?][] }) => (
     <table className="tbl wr-list"><thead><tr><th></th>{heads}</tr></thead>
-      <tbody>{rows.map(([t, g, f, inv]) => <tr key={t}><td>{t}</td>{three(g(q), g(p), g(c), f, inv)}</tr>)}</tbody></table>
+      <tbody>{rows.map(([t, g, f, inv, k]) => <Row key={t} id={id + '.' + t} name={t}>{three(g(q), g(p), g(c), f, inv, cell(mp, k, t))}</Row>)}</tbody></table>
   );
 
   return (
@@ -104,7 +120,7 @@ export default function WeekReport({ week, ext }: { week: string; ext: { cur: N;
       {running && <p className="note">Неделя ещё идёт: цифры неполные, сравнение с полными прошлыми неделями.</p>}
       {gaps.length > 0 && <p className="note">Данные не за все дни: {gaps.map(g => `${g.t} ${dm(g.a)}–${dm(g.b)}, ${g.n} из 7`).join('; ')}.</p>}
 
-      <h3 className="sec">Итоги недели</h3>
+      <Sec id="s.total" title="Итоги недели">
       <div className="tiles">
         <Card t="Заказы WB + Ozon" v={show(T.amount, rub)} sub={P.amount ? `${diff(T.amount, P.amount)} к ${s2}` : ''} a={T.amount} b={P.amount} />
         <Card t="План недели" v={planW ? pctOr(div(T.amount ?? 0, planW)) : '—'} sub={planW ? `план ${rub(planW)}` : 'план не задан'} a={null} b={null} />
@@ -112,36 +128,39 @@ export default function WeekReport({ week, ext }: { week: string; ext: { cur: N;
         <Card t="Заказы с внешней рекламы" v={show(ext.cur, int)} sub={ext.prev != null ? `${s2}: ${int(ext.prev)}` : ''} a={ext.cur} b={ext.prev} />
       </div>
       {!running && out.length > 0 && <div className="wr-out">{out.map(([t, x]) => <div key={t}><b>{t}</b><span>{x}</span></div>)}</div>}
+      </Sec>
 
-      <h3 className="sec">Продажи</h3>
+      <Sec id="s.sales" title="Продажи">
       <div className="tw"><table className="tbl wr-3">
         <thead><tr><th>Показатель</th>{heads}<th className="num">WB, {s3}</th><th className="num">Ozon, {s3}</th></tr></thead>
         <tbody>
-          {rows.map(({ t, f, fmt, inv, flat }) => (
-            <tr key={t}><td>{t}</td>{three(f(Q), f(P), f(T), fmt, flat ? undefined : !!inv)}<td className="num">{show(f(W), fmt)}</td><td className="num">{show(f(O), fmt)}</td></tr>
+          {rows.map(({ t, f, fmt, inv, flat, k }) => (
+            <Row key={t} id={'sales.' + t} name={t}>{three(f(Q), f(P), f(T), fmt, flat ? undefined : !!inv)}<Num c={cell('WB', k, t)} v={show(f(W), fmt)} /><Num c={cell('Ozon', k, t)} v={show(f(O), fmt)} /></Row>
           ))}
-          <tr><td>План на неделю</td>{three(planQ, planP, planW, rub)}<td className="num">—</td><td className="num">—</td></tr>
-          <tr><td>Выполнение плана</td>{three(div(Q.amount, planQ), div(P.amount, planP), div(T.amount, planW), p1, false)}<td className="num">—</td><td className="num">—</td></tr>
-          <tr><td>Выкуплено из заказов недели, WB</td><td className="num mut">{show(QW.buySum, rub)}</td><td className="num">{show(PW.buySum, rub)}</td><td className="num">—</td><td className="num b">{show(W.buySum, rub)}</td><td className="num">—</td><td className="num">{show(W.buySum, rub)}</td><td className="num">—</td></tr>
+          <Row id="sales.План на неделю" name="План на неделю">{three(planQ, planP, planW, rub)}<td className="num">—</td><td className="num">—</td></Row>
+          <Row id="sales.Выполнение плана" name="Выполнение плана">{three(div(Q.amount, planQ), div(P.amount, planP), div(T.amount, planW), p1, false)}<td className="num">—</td><td className="num">—</td></Row>
+          <Row id="sales.Выкуплено" name="Выкуплено из заказов недели, WB"><td className="num mut">{show(QW.buySum, rub)}</td><td className="num">{show(PW.buySum, rub)}</td><td className="num">—</td><td className="num b">{show(W.buySum, rub)}</td><td className="num">—</td><Num c={cell('WB', 'buySum', 'Выкуплено')} v={show(W.buySum, rub)} /><td className="num">—</td></Row>
         </tbody>
       </table></div>
-      <p className="note">Выкупы WB считает на дату заказа и догружает до двух недель, поэтому свежая неделя всегда ниже прошлых.</p>
+      {!hidden.includes('sales.Выкуплено') && <p className="note">Выкупы WB считает на дату заказа и догружает до двух недель, поэтому свежая неделя всегда ниже прошлых.</p>}
+      </Sec>
 
-      <h3 className="sec">Воронка и реклама</h3>
+      <Sec id="s.funnel" title="Воронка и реклама">
       <div className="wr-cols">
-        <div className="card"><h4>Воронка WB</h4><List c={W} p={PW} q={QW} rows={[
-          ['Переходы в карточку', x => x.clicks, int, false], ['Положили в корзину', x => x.carts, int, false], ['Конверсия в корзину', x => x.toCart, p1, false],
-          ['Заказали, шт', x => x.orders, int, false], ['Из корзины в заказ', x => x.toOrder, p1, false], ['Из перехода в заказ', x => x.all, p1, false]
+        <div className="card"><h4>Воронка WB</h4><List id="fun" mp="WB" c={W} p={PW} q={QW} rows={[
+          ['Переходы в карточку', x => x.clicks, int, false, 'clicks'], ['Положили в корзину', x => x.carts, int, false, 'carts'], ['Конверсия в корзину', x => x.toCart, p1, false],
+          ['Заказали, шт', x => x.orders, int, false, 'orders'], ['Из корзины в заказ', x => x.toOrder, p1, false], ['Из перехода в заказ', x => x.all, p1, false]
         ]} /></div>
-        {([['Реклама WB', W, PW, QW], ['Реклама Ozon', O, PO, QO]] as [string, C, C, C][]).map(([t, c, p, q]) => (
-          <div className="card" key={t}><h4>{t}</h4><List c={c} p={p} q={q} rows={[
-            ['Затраты', x => x.ad, rub], ['Показы', x => x.adViews, int, false], ['Клики', x => x.adClicks, int, false], ['CTR', x => x.adCtr, p1, false],
-            ['CPM', x => x.cpm, rub, true], ['CPC', x => x.cpc, rub1, true], ['Заказы с рекламы', x => x.adOrders, int, false], ['CPO', x => x.cpo, rub, true], ['ДРР', x => x.drr, p1, true]
+        {([['WB', W, PW, QW], ['Ozon', O, PO, QO]] as ['WB' | 'Ozon', C, C, C][]).map(([t, c, p, q]) => (
+          <div className="card" key={t}><h4>Реклама {t}</h4><List id="ad" mp={t} c={c} p={p} q={q} rows={[
+            ['Затраты', x => x.ad, rub, undefined, 'ad'], ['Показы', x => x.adViews, int, false, 'adViews'], ['Клики', x => x.adClicks, int, false, 'adClicks'], ['CTR', x => x.adCtr, p1, false],
+            ['CPM', x => x.cpm, rub, true], ['CPC', x => x.cpc, rub1, true], ['Заказы с рекламы', x => x.adOrders, int, false, 'adOrders'], ['CPO', x => x.cpo, rub, true], ['ДРР', x => x.drr, p1, true]
           ]} /></div>
         ))}
       </div>
+      </Sec>
 
-      <h3 className="sec">Товары</h3>
+      <Sec id="s.products" title="Товары">
       <div className="tw"><table className="tbl wr-3">
         <thead><tr><th>Товар, заказы</th>{heads}<th className="num">Шт</th><th className="num">Реклама</th><th className="num">ДРР</th><th className="num">ДРР, {s2}</th></tr></thead>
         <tbody>{prods.map(({ id, name, c, p, q }) => (
@@ -149,6 +168,7 @@ export default function WeekReport({ week, ext }: { week: string; ext: { cur: N;
             <td className="num">{show(c.qty, int)}</td><td className="num">{show(c.ad, rub)}</td><td className="num">{show(c.drr, p1)}</td><td className="num mut">{show(p.drr, p1)}</td></tr>
         ))}{!prods.length && <tr><td colSpan={10} className="mut">За эти недели заказов в базе нет.</td></tr>}</tbody>
       </table></div>
+      </Sec>
     </>
   );
 }

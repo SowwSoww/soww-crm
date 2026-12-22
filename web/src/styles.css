@@ -395,3 +395,9 @@ label input, label select { color: var(--ink); }
 .call-plan { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
 textarea { font: inherit; font-size: 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 10px 12px; width: 100%; resize: vertical; }
 .tbl tr.wf-b td { font-weight: 800; background: var(--card); }
+.tbl td.man { background: #fff4b3; color: #111; }
+.ce-hide { min-height: 0; padding: 1px 8px; margin-left: 6px; font-size: 12px; font-weight: 600; border-radius: 99px; color: var(--mut); vertical-align: middle; }
+.ce-num { min-height: 28px; padding: 0 8px; font: inherit; border: 1px dashed var(--em); border-radius: 8px; background: transparent; color: inherit; }
+h3.ce-off, tr.ce-off td { opacity: .45; }
+.ce-form { display: grid; gap: 6px; position: sticky; top: 8px; z-index: 5; margin: 10px 0; box-shadow: 0 8px 24px #0002; }
+.ce-fixes { display: grid; gap: 2px; background: #fff4b3; color: #111; border-radius: 12px; padding: 10px 14px; margin: 10px 0; font-size: 13px; }
