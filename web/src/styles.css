@@ -383,3 +383,14 @@ label input, label select { color: var(--ink); }
 .call-sum { display: flex; flex-wrap: wrap; gap: 6px 22px; background: var(--em); color: #fff; border-radius: 14px; padding: 14px 16px; margin-top: 12px; }
 .call-bar { height: 22px; background: var(--card); border: 1px solid var(--line); border-radius: 99px; overflow: hidden; margin-top: 12px; }
 .call-bar i { display: block; height: 100%; background: var(--em); }
+.wr-big { font-size: 28px !important; line-height: 1.2; }
+.wr-out { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px 20px; background: #111; color: #fff; border-radius: 16px; padding: 16px 18px; margin-top: 12px; }
+.wr-out div { display: grid; gap: 4px; align-content: start; }
+.wr-out span { font-size: 14px; color: #cdd8d2; }
+.wr-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 12px; }
+.wr-cols .card { overflow-x: auto; }
+.wr-list th { background: none; padding: 4px 6px; font-size: 12px; color: var(--mut); }
+.wr-list td { padding: 6px; }
+.wr-list td:first-child { white-space: normal; }
+.call-plan { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+textarea { font: inherit; font-size: 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 10px 12px; width: 100%; resize: vertical; }
