@@ -72,7 +72,7 @@ function useWeek(week: string) {
       if (ads.error) throw ads.error;
       const tabs = (s.data ?? []) as { tab: string; rows: Rows; updated_at: string }[];
       const get = (n: string) => tabs.find(x => x.tab === 'Неделя: ' + n)?.rows ?? null;
-      if (on) setData({ week, ops: get('операции'), arts: get('артикулы'), at: tabs[0]?.updated_at ?? '', prods: (p.data ?? []).map(x => ({ ...x, cost: Number(x.cost) })) as Prod[], sales, self, test: (ads.data ?? []).map(x => ({ date: String(x.date), spend: Number(x.spend) })) });
+      if (on) setData({ week, ops: get('операции'), arts: get('артикулы'), at: tabs.map(x => x.updated_at).sort().pop() ?? '', prods: (p.data ?? []).map(x => ({ ...x, cost: Number(x.cost) })) as Prod[], sales, self, test: (ads.data ?? []).map(x => ({ date: String(x.date), spend: Number(x.spend) })) });
     }).catch(e => { if (on) setErr(msg(e)); });
     return () => { on = false; };
   }, [week]);
