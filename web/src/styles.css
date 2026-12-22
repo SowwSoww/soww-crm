@@ -420,3 +420,10 @@ h3.ce-off, tr.ce-off td { opacity: .45; }
 .cmp-on { fill: var(--ink); font-size: 12px; font-weight: 700; }
 .cmp-col { fill: var(--ink); opacity: .06; }
 .cmp-base { stroke: var(--line); stroke-width: 1; }
+
+.ab-zoom { border: 0; border-radius: 16px; padding: 14px; background: var(--bg); color: var(--ink); max-width: 94vw; max-height: 94vh; box-sizing: border-box; }
+.ab-zoom::backdrop { background: rgba(0, 0, 0, .65); }
+.ab-zoom img { display: block; height: calc(94vh - 80px); width: auto; max-width: calc(94vw - 28px); object-fit: contain; margin: 0 auto; border-radius: 10px; }
+.ab-zoom-h { display: flex; align-items: center; gap: 14px; min-height: 32px; margin-bottom: 10px; font-size: 14px; }
+.ab-zoom-h b { margin-right: auto; }
+.ab-zoom-r { cursor: pointer; font-weight: 600; color: #00a86b; white-space: nowrap; }
