@@ -394,3 +394,4 @@ label input, label select { color: var(--ink); }
 .wr-list td:first-child { white-space: normal; }
 .call-plan { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
 textarea { font: inherit; font-size: 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 10px 12px; width: 100%; resize: vertical; }
+.tbl tr.wf-b td { font-weight: 800; background: var(--card); }
