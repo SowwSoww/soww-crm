@@ -157,6 +157,29 @@ function AB({ products, funnel, edit, name, setErr }: { products: Product[]; fun
         </dialog>
       )}
       <p className="note">CTR рекламы = клики ÷ показы рекламы. Крупно общий по WB и Ozon, ниже отдельно. «Мало» значит меньше 500 показов, вывод может быть случайным.</p>
+      {waves.length > 0 && (
+        // Мини-таблица для скриншота: фото, общий CTR и даты; самый новый стиль подсвечен
+        <div className="ab-mw"><table className="ab-m">
+          <thead><tr><th>CTR обложек</th>{per.map((x, i) => (
+            <th key={x.w.id} className={i === per.length - 1 ? 'ab-new' : undefined}>
+              <span title={x.w.name}>{x.w.name}</span>
+              <small>{x.future ? (x.w.date_to ? `${dm(x.w.date_from)}–${dm(x.w.date_to)}` : `с ${dm(x.w.date_from)}`) : `${dm(x.w.date_from)}–${dm(x.to)}`}</small>
+            </th>))}</tr></thead>
+          <tbody>
+            {[null, ...products].map(p => (
+              <tr key={p?.id ?? 'all'}><td>{p ? p.name : <b>Все товары</b>}</td>{per.map((x, i) => {
+                const photo = p && covers.find(c => c.wave_id === x.w.id && c.product_id === p.id)?.photo;
+                const r = x.future ? null : ctr(x.w.date_from, x.to, p?.id);
+                const pv = r && i > 0 ? ctr(per[i - 1].w.date_from, per[i - 1].to, p?.id).v : null;
+                return <td key={x.w.id} className={i === per.length - 1 ? 'ab-new' : undefined}><div>
+                  {p && (photo ? <img src={photo} alt={`${p.name}, ${x.w.name}`} /> : <i />)}
+                  <span><b>{r ? pctOr(r.v, 1) : '—'}</b>{r && (r.n > 0 && r.n < 500 ? <small className="mut">мало</small> : dlt(r.v, pv))}</span>
+                </div></td>;
+              })}</tr>
+            ))}
+          </tbody>
+        </table></div>
+      )}
     </>
   );
 }
