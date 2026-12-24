@@ -427,3 +427,19 @@ h3.ce-off, tr.ce-off td { opacity: .45; }
 .ab-zoom-h { display: flex; align-items: center; gap: 14px; min-height: 32px; margin-bottom: 10px; font-size: 14px; }
 .ab-zoom-h b { margin-right: auto; }
 .ab-zoom-r { cursor: pointer; font-weight: 600; color: #00a86b; white-space: nowrap; }
+
+/* Мини-таблица обложек, помещается в один скриншот */
+.ab-mw { overflow-x: auto; margin-top: 14px; }
+.ab-m { border-collapse: collapse; font-size: 12px; line-height: 1.2; border: 1px solid var(--line); }
+.ab-m th, .ab-m td { padding: 2px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.ab-m th { padding: 5px 8px; vertical-align: bottom; background: var(--card); }
+.ab-m th span { display: block; max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
+.ab-m th small { font-weight: 400; font-size: 11px; color: var(--mut); }
+.ab-m td > div { display: flex; align-items: center; gap: 6px; min-height: 22px; }
+.ab-m td > div > span { display: grid; }
+.ab-m td > div small, .ab-m .pos, .ab-m .neg { font-size: 10px; }
+.ab-m img, .ab-m i { width: 28px; height: 37px; flex: none; border-radius: 4px; object-fit: cover; background: var(--card); }
+.ab-m i { border: 1px dashed var(--line); }
+.ab-m .ab-new { background: light-dark(#ffefb8, #4a3a08); }
+.ab-m th.ab-new { background: light-dark(#ffd95a, #6b5310); }
+.ab-m th.ab-new small { color: inherit; }
