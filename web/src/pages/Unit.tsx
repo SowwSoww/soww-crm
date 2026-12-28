@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { db, msg } from '../db';
 import { rub } from '../reports';
+import UnitStart from '../components/UnitStart';
 
 // Юнит-экономика: ставки берем из листа «Юнит-экономика» Google таблицы, цену и ДРР можно менять здесь, все пересчитывается сразу.
 // Свои цены хранятся в этом браузере, кнопка «Как в таблице» возвращает исходные.
@@ -53,6 +54,7 @@ export default function Unit() {
   const [err, setErr] = useState('');
   const [edits, setEdits] = useState<Record<string, { price?: number; drr?: number }>>(() => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } });
   const [mp, setMp] = useState('Все');
+  const [view, setView] = useState<'old' | 'calc' | 'cmp'>('old');
   useEffect(() => {
     db.from('sheet_reports').select('rows, updated_at').eq('tab', 'Юнит-экономика').maybeSingle().then(({ data, error }) => {
       if (error) return setErr(msg(error));
@@ -71,11 +73,13 @@ export default function Unit() {
   const mps = ['Все', ...new Set(data.list.map(r => r.mp))];
   const rows = data.list.filter(r => mp === 'Все' || r.mp === mp);
   const changed = Object.keys(edits).length > 0;
+  const tabs = <div className="seg">{([['old', 'Прежняя'], ['calc', 'Ozon «Стартовый»'], ['cmp', 'Было и стало']] as const).map(([k, t]) => <button key={k} aria-pressed={view === k} onClick={() => setView(k)}>{t}</button>)}</div>;
+  if (view !== 'old') return <><div className="head"><h2>Юнит-экономика</h2><div className="row">{tabs}</div></div><UnitStart list={data.list} tax={data.tax} target={data.target} view={view} /></>;
 
   return (
     <>
       <div className="head"><h2>Юнит-экономика</h2>
-        <div className="row"><div className="seg">{mps.map(m => <button key={m} aria-pressed={mp === m} onClick={() => setMp(m)}>{m}</button>)}</div>
+        <div className="row">{tabs}<div className="seg">{mps.map(m => <button key={m} aria-pressed={mp === m} onClick={() => setMp(m)}>{m}</button>)}</div>
           {changed && <button onClick={() => save({})}>Как в таблице</button>}</div></div>
       <p className="note">Цену и ДРР можно менять прямо в таблице, все остальное пересчитается. Ставки и себестоимость из Google таблицы на {new Date(data.at).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}. Налог УСН {pc(data.tax, 0)} от прибыли, целевая маржа после налога {pc(data.target, 0)}.</p>
       <div className="tw"><table className="tbl unit">
