@@ -3,7 +3,7 @@ import { db, msg } from '../db';
 
 // Листы P&L, Баланс, ДДС и План платежей из Google таблицы, как они выглядят в таблице.
 // Данные присылает скрипт в самой таблице (меню CRM, раз в час и по кнопке).
-const ORDER = ['P&L', 'Баланс', 'ДДС', 'План платежей'];
+const ORDER = ['P&L', 'P&L по периодам', 'Баланс', 'ДДС', 'План платежей'];
 type Sheet = { tab: string; rows: string[][]; updated_at: string };
 // Веб-приложение скрипта в таблице: открытие адреса отправляет листы в CRM. Работает под Google аккаунтом владельца таблицы.
 const PUSH_URL = 'https://script.google.com/macros/s/AKfycbwl0IDBcyYRMloOX4hJvz9oY7urYGOq58kTSPGbQh5DATqC-gi7osiacdLA2oLXydQ/exec';
@@ -35,12 +35,12 @@ export default function Sheets() {
     const win = window.open(PUSH_URL, 'soww-sheet-push', 'width=420,height=260');
     if (!win) { setErr('Браузер заблокировал окно. Разреши всплывающие окна для этого сайта и нажми еще раз.'); return; }
     setErr(''); setBusy('Забираю листы из таблицы…');
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 60; i++) {
       await new Promise(r => setTimeout(r, 3000));
       const list = await load();
       if (Math.max(0, ...list.map(s => Date.parse(s.updated_at))) > before) { setBusy(''); try { win.close(); } catch { /* окно уже закрыто */ } return; }
     }
-    setBusy(''); setErr('Таблица не ответила за 90 секунд. Если в открывшемся окне ошибка, пришли ее текст.');
+    setBusy(''); setErr('Таблица не ответила за 3 минуты. Если в открывшемся окне ошибка, пришли ее текст.');
   };
   const btn = <button className="cta" disabled={!!busy} onClick={refresh}>{busy ? 'Обновляю…' : '↻ Обновить из таблицы'}</button>;
 
