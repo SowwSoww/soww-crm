@@ -2,13 +2,16 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { db, msg } from '../db';
 import { useSession } from '../session';
 import { addDays, int, loadFunnel, loadProducts, loadSales, mskToday, pctOr, rub, type Fn, type Product, type Sale } from '../reports';
+import { calc, parse, type Row } from '../pages/Unit';
 import { avgPriceByDay, loadPrices, priceByDay, zones, type Order } from '../history';
 
 // История: заказы и реклама по дням, фоном цена товара, флажками действия. Всё на одной шкале в рублях.
 interface Act { id: string; date: string; text: string; product: string }
 const KEY = 'history_events', START = '2026-11-01';
 const dm = (d: string) => d.slice(8, 10) + '.' + d.slice(5, 7);
-const T = 58, H = 300, B = 272, L = 34;
+const T = 58, H = 316, B = 288, L = 34, HEAD = 34;
+// Названия товаров в листе «Юнит-экономика» короче, чем в CRM, поэтому ищем по началу слова
+const UNIT: Record<string, string> = { inositol: 'инозитол', collagen: 'коллаген', magncomplex: 'магний', multivitamin: 'мультивитамин', giftboxshe: 'набор she', chrompicolinat: 'пиколинат', probioticprebiotic: 'пробиотик', chlorophyll: 'хлорофилл' };
 
 export default function History() {
   const { level } = useSession();
@@ -23,6 +26,7 @@ export default function History() {
   const [products, setProducts] = useState<Product[]>([]);
   const [acts, setActs] = useState<Act[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [unit, setUnit] = useState<Row[]>([]);
   const [form, setForm] = useState<Act | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -40,6 +44,10 @@ export default function History() {
     Promise.all([loadSales(START, today), loadFunnel(START, today), loadProducts(), loadActs()])
       .then(([s, f, p, a]) => { setSales(s); setFunnel(f); setProducts(p); setActs(a); }).catch(e => setErr(msg(e)));
   }, [today]);
+  // Без ставок график работает как раньше, просто без маржи
+  useEffect(() => {
+    db.from('sheet_reports').select('rows').eq('tab', 'Юнит-экономика').maybeSingle().then(({ data }) => { if (data) setUnit(parse(data.rows as string[][]).list); });
+  }, []);
   const priced = focus || priceOf, priceMp = mp === 'Ozon' ? 'Ozon' : 'WB';
   useEffect(() => {
     let live = true;
@@ -87,11 +95,14 @@ export default function History() {
   const n = days.length, slot = (W - L) / Math.max(n, 1), x = (i: number) => L + (i + 0.5) * slot, w = Math.min(slot * 0.74, 26);
   const top = Math.max(...amount, ...ads, 1);
   const step = [1000, 2000, 5000, 10000, 20000, 50000, 100000].find(s => top / s <= 5) ?? 200000;
-  const y = (v: number) => B - v / top * (B - T - 18);
+  const y = (v: number) => B - v / top * (B - T - HEAD);
   const best = amount.indexOf(Math.max(...amount));
   const at = days.indexOf(cur) >= 0 ? days.indexOf(cur) : best;
   const ps = prices.filter((p): p is number => p != null), lo = Math.min(...ps), hi = Math.max(...ps);
   const shade = (p: number) => 0.06 + 0.2 * (hi > lo ? (p - lo) / (hi - lo) : 0.4);
+  // Маржа до рекламы и налога при этой цене, формула и ставки те же, что в «Юнит-экономике»
+  const rate = priced && UNIT[priced] ? unit.find(r => r.mp === priceMp && r.name.toLowerCase().startsWith(UNIT[priced])) : undefined;
+  const marginAt = (p: number | null) => (rate && rate.cost > 0 && p ? calc({ ...rate, price: p }, 0, 0).marginPre : null);
   const every = Math.ceil(46 / slot);
   const pick = (e: React.PointerEvent<HTMLDivElement>) => {
     const i = Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left - L) / slot);
@@ -138,13 +149,15 @@ export default function History() {
       </form>}
 
       <div className="hist-leg"><span><i style={{ background: '#00a86b' }} />Заказы, ₽</span><span><i style={{ background: '#f47230' }} />Реклама, ₽</span>
-        <span><i style={{ background: '#2563eb40' }} />Фон: {avg ? `средняя цена, ${avg.ids.map(name).join(', ')}` : `цена «${name(priced)}»`}, {priceMp} в кабинете (без СПП)</span></div>
+        <span><i style={{ background: '#2563eb40' }} />Фон: {avg ? `средняя цена, ${avg.ids.map(name).join(', ')}` : `цена «${name(priced)}»`}, {priceMp} в кабинете (без СПП)</span>
+        {rate && <span><b style={{ color: '#15803d' }}>%</b> под ценой: маржа до рекламы и налога</span>}</div>
       <div ref={box} className="hist-box" onPointerMove={pick} onPointerDown={pick}>
         <svg width={W} height={H} role="img" aria-label={`Заказы и реклама по дням с ${dm(start)} по ${dm(end)}. Лучший день ${dm(days[best])}, ${rub(amount[best])}`}>
-          {zs.map(z => { const zx = L + z.a * slot, zw = (z.b - z.a + 1) * slot, t = (z.move ? 'до ' : '') + int(z.to);
+          {zs.map(z => { const zx = L + z.a * slot, zw = (z.b - z.a + 1) * slot, t = (z.move ? 'до ' : '') + int(z.to), m = marginAt(z.to);
             return <g key={z.a}><rect x={zx} y={T - 14} width={zw} height={B - T + 14} fill="#2563eb" opacity={z.move ? 0.04 : shade(z.to)} />
               <line x1={zx} x2={zx} y1={T - 14} y2={B} stroke="#2563eb" opacity="0.35" />
-              {zw > t.length * 6.6 + 6 && <text x={zx + zw / 2} y={T} textAnchor="middle" className="cmp-on">{t}</text>}</g>; })}
+              {zw > t.length * 6.6 + 6 && <text x={zx + zw / 2} y={T} textAnchor="middle" className="cmp-on">{t}</text>}
+              {m != null && zw > 30 && <text x={zx + zw / 2} y={T + 16} textAnchor="middle" className="cmp-on" style={{ fill: m < 0 ? '#b91c1c' : '#15803d' }}>{pctOr(m)}</text>}</g>; })}
           {Array.from({ length: Math.floor(top / step) + 1 }, (_, i) => i * step).map(v => <g key={v}><line x1={L} x2={W} y1={y(v)} y2={y(v)} stroke="#64748b" opacity={v ? 0.15 : 0.6} />
             <text x={L - 5} y={y(v) + 4} textAnchor="end" className="cmp-tx">{v ? v / 1000 + 'к' : 0}</text></g>)}
           {days.map((d, i) => <g key={d}><rect x={x(i) - w / 2} y={y(amount[i])} width={w} height={B - y(amount[i])} rx={Math.min(2, w / 4)} fill="#00a86b" opacity={i === at ? 1 : 0.8} />
@@ -157,12 +170,13 @@ export default function History() {
         </svg>
       </div>
       <div className="hist-now"><b>{dm(days[at])}</b><span>заказы {rub(amount[at])}, {int(qty[at])} шт</span><span>реклама {days[at] < adFrom ? 'нет данных' : rub(ads[at])}</span>
-        <span>ДРР {amount[at] && days[at] >= adFrom ? pctOr(ads[at] / amount[at], 1) : '—'}</span><span>{avg ? 'средняя цена' : 'цена'} {prices[at] == null ? 'нет данных' : rub(prices[at]!)}</span></div>
+        <span>ДРР {amount[at] && days[at] >= adFrom ? pctOr(ads[at] / amount[at], 1) : '—'}</span><span>{avg ? 'средняя цена' : 'цена'} {prices[at] == null ? 'нет данных' : rub(prices[at]!)}</span>
+        {marginAt(prices[at]) != null && <span>маржа {pctOr(marginAt(prices[at]))}, {rub(marginAt(prices[at])! * prices[at]!)} с шт</span>}</div>
       {shown.length > 0 && <ol className="hist-acts">{shown.map((a, k) => <li key={a.id}><button className={a.date === days[at] ? 'on' : ''} onClick={() => setCur(a.date)}><i>{k + 1}</i><em>{dm(a.date)}</em><span>{a.text}{a.product ? <small> {name(a.product)}</small> : null}</span></button>
         {editable && <button className="hist-ed" onClick={() => { setErr(''); setForm(a); }}>Изменить</button>}</li>)}</ol>}
       {start < adFrom && <p className="note">Расходы на рекламу в CRM есть с {dm(adFrom)}. Раньше реклама тоже шла, но на графике её нет (оранжевый пунктир под датами без данных).</p>}
       {mp !== 'WB' && need > START && span === 'all' && <p className="note">Заказы Ozon в CRM собираются с {dm(need)}, поэтому график начинается с этой даты.</p>}
-      <p className="note">Заказы по дате заказа, без отменённых. В ноябре внутри есть самовыкупы. Цена взята из заказов, самая высокая за день.</p>
+      <p className="note">Заказы по дате заказа, без отменённых. В ноябре внутри есть самовыкупы. Цена взята из заказов, самая высокая за день.{rate && ' Маржа посчитана от цены в кабинете по сегодняшним ставкам из «Юнит-экономики»: минус себестоимость, комиссия и логистика, до рекламы и налога.'}</p>
     </div>
   );
 }
