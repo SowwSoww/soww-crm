@@ -2,6 +2,7 @@ import SelfNote from '../components/SelfNote';
 import { useEffect, useState } from 'react';
 import { db, msg } from '../db';
 import { addDays, fnTotal, int, loadFunnel, loadProducts, loadSales, mskToday, pctOr, rub, total, type Fn, type Product, type Sale } from '../reports';
+import History from '../components/History';
 import CompareChart, { type CompareLine } from '../components/CompareChart';
 import { LineChart, Legend, Spark, StackChart, short, type Bucket, type Series } from '../components/Charts';
 
@@ -46,6 +47,7 @@ export default function Dynamics() {
   const [mid, setMid] = useState('amount');
   const [focus, setFocus] = useState('');
   const [compare, setCompare] = useState(false);
+  const [hist, setHist] = useState(false); // История: всё на одном графике
   const [picked, setPicked] = useState<string[]>(readCmp);
   const toggle = (id: string) => {
     const next = picked.includes(id) ? picked.filter(x => x !== id) : [...picked, id];
@@ -75,22 +77,26 @@ export default function Dynamics() {
       <h2>Динамика товаров</h2>
       <div className="row">
         <div className="seg">{([[false, 'Один показатель'], [true, 'Сравнить']] as const).map(([v, t]) =>
-          <button key={t} aria-pressed={compare === v} onClick={() => setCompare(v)}>{t}</button>)}</div>
+          <button key={t} aria-pressed={!hist && compare === v} onClick={() => { setCompare(v); setHist(false); }}>{t}</button>)}
+          <button aria-pressed={hist} onClick={() => setHist(true)}>История</button></div>
+        {!hist && <>
         <div className="seg">{([['week', 'По неделям'], ['day', 'По дням']] as const).map(([v, t]) =>
           <button key={v} aria-pressed={step === v} onClick={() => { setStep(v); setSpan(v === 'week' ? 12 : 30); }}>{t}</button>)}</div>
         <select value={span} onChange={e => setSpan(Number(e.target.value))} aria-label="Период">
           {(step === 'week' ? [4, 8, 12, 16, 26] : [14, 30, 60]).map(v => <option key={v} value={v}>{step === 'week' ? `${v} нед.` : `${v} дн.`}</option>)}
         </select>
         <select value={mp} onChange={e => setMp(e.target.value as 'all')} aria-label="Маркетплейс"><option value="all">WB + Ozon</option><option value="WB">WB</option><option value="Ozon">Ozon</option></select>
+        </>}
       </div>
     </div>
-    <SelfNote from={start} to={end} mp={mp} />
+    {!hist && <SelfNote from={start} to={end} mp={mp} />}
   </>);
   const chips = compare ? (
     <div className="chips">{METRICS.map(m => <button key={m.id} aria-pressed={picked.includes(m.id)} onClick={() => toggle(m.id)}>{m.t}</button>)}</div>
   ) : (
     <div className="chips">{METRICS.map(m => <button key={m.id} aria-pressed={m.id === mid} onClick={() => setMid(m.id)}>{m.t}</button>)}</div>
   );
+  if (hist) return <>{head}<History /></>;
   if (err) return <>{head}<p className="err">{err}</p></>;
   if (!sales) return <>{head}{chips}<p className="mut">Загрузка…</p></>;
 
