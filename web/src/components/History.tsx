@@ -65,6 +65,9 @@ export default function History() {
     const m = new Map<string, number>(); rows.filter(okP).forEach(r => m.set(r.d, (m.get(r.d) ?? 0) + v(r))); return days.map(d => m.get(d) ?? 0);
   };
   const amount = sum(sales ?? [], r => r.amount), qty = sum(sales ?? [], r => r.qty), ads = sum(funnel, r => r.ad_spend);
+  // Расходы на рекламу в CRM тоже собираются не с первого дня: до этой даты показываем «нет данных», а не ноль
+  const adOf = (m: string) => funnel.filter(r => r.mp === m && r.ad_spend > 0).reduce((a, r) => (r.d < a ? r.d : a), end);
+  const adFrom = mp === 'all' ? [adOf('WB'), adOf('Ozon')].sort()[1] : adOf(mp);
   const prices = useMemo(() => priceByDay(orders, days), [orders, days]);
   const zs = useMemo(() => zones(prices), [prices]);
   const name = (id: string) => products.find(p => p.id === id)?.name ?? id;
@@ -138,16 +141,18 @@ export default function History() {
             <text x={L - 5} y={y(v) + 4} textAnchor="end" className="cmp-tx">{v ? v / 1000 + 'к' : 0}</text></g>)}
           {days.map((d, i) => <g key={d}><rect x={x(i) - w / 2} y={y(amount[i])} width={w} height={B - y(amount[i])} rx={Math.min(2, w / 4)} fill="#00a86b" opacity={i === at ? 1 : 0.8} />
             <rect x={x(i) - w / 2} y={y(ads[i])} width={w} height={B - y(ads[i])} fill="#f47230" />
-            {i === at && <rect x={x(i) - w / 2 - 1.5} y={y(Math.max(amount[i], ads[i])) - 1.5} width={w + 3} height={B - y(Math.max(amount[i], ads[i])) + 1.5} rx="2" fill="none" stroke="#111827" strokeWidth="1.5" />}
+            {i === at && <rect x={x(i) - w / 2 - 1.5} y={y(Math.max(amount[i], ads[i])) - 1.5} width={w + 3} height={B - y(Math.max(amount[i], ads[i])) + 1.5} rx="2" fill="none" stroke="var(--ink)" strokeWidth="1.5" />}
             {(i === at || (i % every === 0 && Math.abs(i - at) >= every)) && <text x={Math.min(W - 17, x(i))} y={B + 18} textAnchor="middle" className={i === at ? 'cmp-on' : 'cmp-tx'}>{dm(d)}</text>}</g>)}
+          {start < adFrom && <line x1={L} x2={L + days.filter(d => d < adFrom).length * slot} y1={B + 3} y2={B + 3} stroke="#f47230" strokeWidth="2" strokeDasharray="4 4" />}
           {flags.map(f => { const fy = f.low ? 32 : 11; return <g key={f.a.id}><line x1={x(f.i)} x2={x(f.i)} y1={fy + 10} y2={Math.max(fy + 10, y(amount[f.i]) - 3)} stroke="#475569" strokeDasharray="2 3" />
             <circle cx={x(f.i)} cy={fy} r="10" fill="#2563eb" /><text x={x(f.i)} y={fy + 4} textAnchor="middle" className="hist-n">{f.k + 1}</text></g>; })}
         </svg>
       </div>
-      <div className="hist-now"><b>{dm(days[at])}</b><span>заказы {rub(amount[at])}, {int(qty[at])} шт</span><span>реклама {rub(ads[at])}</span>
-        <span>ДРР {amount[at] ? pctOr(ads[at] / amount[at], 1) : '—'}</span><span>цена {prices[at] == null ? 'нет данных' : rub(prices[at]!)}</span></div>
+      <div className="hist-now"><b>{dm(days[at])}</b><span>заказы {rub(amount[at])}, {int(qty[at])} шт</span><span>реклама {days[at] < adFrom ? 'нет данных' : rub(ads[at])}</span>
+        <span>ДРР {amount[at] && days[at] >= adFrom ? pctOr(ads[at] / amount[at], 1) : '—'}</span><span>цена {prices[at] == null ? 'нет данных' : rub(prices[at]!)}</span></div>
       {shown.length > 0 && <ol className="hist-acts">{shown.map((a, k) => <li key={a.id}><button className={a.date === days[at] ? 'on' : ''} onClick={() => setCur(a.date)}><i>{k + 1}</i><em>{dm(a.date)}</em><span>{a.text}{a.product ? <small> {name(a.product)}</small> : null}</span></button>
         {editable && <button className="hist-ed" onClick={() => { setErr(''); setForm(a); }}>Изменить</button>}</li>)}</ol>}
+      {start < adFrom && <p className="note">Расходы на рекламу в CRM есть с {dm(adFrom)}. Раньше реклама тоже шла, но на графике её нет (оранжевый пунктир под датами без данных).</p>}
       {mp !== 'WB' && need > START && span === 'all' && <p className="note">Заказы Ozon в CRM собираются с {dm(need)}, поэтому график начинается с этой даты.</p>}
       <p className="note">Заказы по дате заказа, без отменённых. В ноябре внутри есть самовыкупы. Цена взята из заказов, самая высокая за день.</p>
     </div>
