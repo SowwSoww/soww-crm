@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { db, msg } from '../db';
 import { useSession } from '../session';
 import { addDays, addMonths, daysInMonth, fnTotal, int, loadFunnel, loadPlanRows, loadProducts, loadSales, monthName, monthStart, mskToday, pctOr, planIn, rub, total, type Fn, type PlanRow, type Product, type Sale } from '../reports';
+import { GoalFunnel, GoalPanels, type Panel, type Stage } from '../components/GoalCharts';
 
 // Цели на месяц по товарам: факт, последние 7 дней и лучшая неделя рядом с целью. Цели лежат в таблице goals отдельно по WB и Ozon.
 type Mp = 'WB' | 'Ozon';
@@ -32,7 +33,7 @@ export default function Goals() {
   const cur = monthStart(today);
   const [month, setMonth] = useState(cur < '2027-01-01' ? '2027-01-01' : cur);
   const [mp, setMp] = useState<'all' | Mp>('all');
-  const [view, setView] = useState<'metric' | 'product'>('metric');
+  const [view, setView] = useState<'charts' | 'metric' | 'product'>('charts');
   const [mid, setMid] = useState('amount');
   const [prod, setProd] = useState('');
   const [sales, setSales] = useState<Sale[] | null>(null);
@@ -76,7 +77,7 @@ export default function Goals() {
     const s = total(sales, r => ok(r) && mine(r));
     const f = fnTotal(funnel, r => ok(r) && mine(r));
     const w = fnTotal(funnel, r => ok(r) && r.mp === 'WB', total(sales, r => ok(r) && r.mp === 'WB').cancelled);
-    return { amount: s.amount, qty: s.qty, spend: f.ad_spend, drr: s.amount && f.ad_spend ? f.ad_spend / s.amount : null, adCtr: mp === 'Ozon' ? f.adCtr : w.adCtr, adViews: mp === 'Ozon' ? f.ad_views : w.ad_views, clicks: w.clicks, carts: w.carts, toCart: w.toCart, toOrder: w.toOrder, buyoutRate: w.buyoutRate, buyouts: w.buyouts };
+    return { amount: s.amount, qty: s.qty, spend: f.ad_spend, drr: s.amount && f.ad_spend ? f.ad_spend / s.amount : null, adCtr: mp === 'Ozon' ? f.adCtr : w.adCtr, adViews: mp === 'Ozon' ? f.ad_views : w.ad_views, clicks: w.clicks, carts: w.carts, toCart: w.toCart, toOrder: w.toOrder, buyoutRate: w.buyoutRate, buyouts: w.buyouts, wq: w.wbOrders, adClicks: mp === 'Ozon' ? f.ad_clicks : w.ad_clicks, adSpend: mp === 'Ozon' ? f.ad_spend : w.ad_spend };
   };
   const val = (id: string, m: Mp, k: string) => goals.find(g => g.product_id === id && g.mp === m && g.metric === k)?.value ?? null;
   const last7 = (id = '') => fact(addDays(end, -6), end, id);
@@ -95,7 +96,7 @@ export default function Goals() {
     const s = (k: string) => (g.some(x => x[k] != null) ? g.reduce((a, x) => a + (x[k] ?? 0), 0) : null);
     const avg = (k: string, w: number[]) => { let a = 0, b = 0; g.forEach((x, i) => { if (x[k] != null) { a += x[k]! * w[i]; b += w[i]; } }); return b ? a / b : null; };
     const amount = s('amount'), spend = s('spend'), clicks = s('clicks'), carts = s('carts'), wq = s('wq');
-    return { amount, qty: s('qty'), spend, clicks, drr: amount && spend != null ? spend / amount : null, toCart: clicks && carts != null ? carts / clicks : null, toOrder: carts && wq != null ? wq / carts : null, adCtr: avg('adCtr', w28), buyoutRate: avg('buyoutRate', g.map(x => x.wq ?? 0)) };
+    return { amount, qty: s('qty'), spend, clicks, carts, wq, drr: amount && spend != null ? spend / amount : null, toCart: clicks && carts != null ? carts / clicks : null, toOrder: carts && wq != null ? wq / carts : null, adCtr: avg('adCtr', w28), buyoutRate: avg('buyoutRate', g.map(x => x.wq ?? 0)) };
   };
   const goalOf = (id = '') => (id ? goal1(id) : goalAll());
 
@@ -173,6 +174,36 @@ export default function Goals() {
     );
   };
 
+  // Вид «Графики»: воронка за 7 дней против недельной цели и 12 полных недель по каждому показателю
+  const charts = () => {
+    const x = last7(prod), g = goalOf(prod), m28 = fact(addDays(end, -27), end, prod), oz = mp === 'Ozon';
+    const wk = (n: number | null | undefined) => (n == null ? null : n / dim * 7);
+    const div = (a: number | null | undefined, b: number | null | undefined) => (a != null && b ? a / b : null);
+    // Целевые клики и показы выводим из бюджета: бюджет ÷ цена клика за 28 дней, показы = клики ÷ целевой CTR
+    const budget = (prod ? [prod] : ids).reduce((a, id) => a + (val(id, oz ? 'Ozon' : 'WB', 'spend') ?? 0), 0);
+    const adClicks = budget ? wk(div(budget, div(m28.adSpend, m28.adClicks))) : null;
+    const stages: Stage[] = [
+      { t: 'Показы рекламы', v: x.adViews, goal: div(adClicks, g.adCtr) },
+      { t: 'Клики по рекламе', v: x.adClicks, goal: adClicks, conv: { t: 'CTR рекламы', v: x.adCtr, goal: g.adCtr } },
+      ...(oz ? [{ t: 'Заказы', v: x.qty, goal: wk(g.qty) }] : [
+        { t: 'Переходы в карточку', v: x.clicks, goal: wk(g.clicks), conv: { t: 'доля рекламы в переходах', v: div(x.adClicks, x.clicks), goal: null } },
+        { t: 'Корзины', v: x.carts, goal: wk(g.carts), conv: { t: 'конверсия в корзину', v: x.toCart, goal: g.toCart } },
+        { t: 'Заказы', v: x.wq, goal: wk(g.wq), conv: { t: 'конверсия в заказ', v: x.toOrder, goal: g.toOrder } }
+      ])
+    ];
+    const last = weeks.slice(-12); const facts = last.map(w => fact(w, addDays(w, 6), prod));
+    const panels: Panel[] = list.map(m => ({ id: m.id, t: title(m), vals: facts.map(f => f[m.id] || null), goal: m.vol ? wk(g[m.id]) : g[m.id], fmt: m.fmt, bar: !!m.vol, low: m.low }));
+    return (<>
+      <div className="card" style={{ marginBottom: 14 }}>
+        <h4>Воронка {oz ? 'Ozon' : 'WB'}, {dm(addDays(end, -6))}–{dm(end)}</h4>
+        <GoalFunnel stages={stages} />
+        <p className="note">Заливка показывает, какая часть недельной цели выполнена. Ширина ступеней условная. Цель по показам и кликам посчитана из бюджета при цене клика за последние 28 дней.{!oz && ' Переходы включают и бесплатный трафик.'}</p>
+      </div>
+      <h4>Все показатели по неделям</h4>
+      <GoalPanels weeks={last.map(w => `${dm(w)}–${dm(addDays(w, 6))}`)} panels={panels} onPick={id => { setMid(id); setView('metric'); }} />
+    </>);
+  };
+
   const G = goalAll(), F = started ? fact(month, to) : null, W = last7();
   const left = !started ? dim : nDays(to, monthEnd) - 1;
   const forecast = (k: string) => (F && share ? (F[k] ?? 0) / share : (W[k] ?? 0) / 7 * dim);
@@ -199,16 +230,16 @@ export default function Goals() {
         {mp !== 'Ozon' && <div className="tile"><small>Конверсия в заказ WB, цель</small><b>{pctOr(G.toOrder, 1)}</b><small>{started ? 'Факт месяца' : 'Последние 7 дней'} {pctOr((F ?? W).toOrder, 1)}</small></div>}
       </div>
       <div className="row between sec">
-        <div className="seg">{([['metric', 'По показателю'], ['product', 'По товару']] as const).map(([v, t]) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{t}</button>)}</div>
+        <div className="seg">{([['charts', 'Графики'], ['metric', 'По показателю'], ['product', 'По товару']] as const).map(([v, t]) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{t}</button>)}</div>
         <span className="ok" role="status">{saved}</span>
       </div>
       <div className="chips">{view === 'metric'
         ? list.map(m => <button key={m.id} aria-pressed={mid === m.id} onClick={() => setMid(m.id)}>{title(m)}</button>)
-        : ids.map(id => <button key={id} aria-pressed={pid === id} onClick={() => setProd(id)}>{name(id)}</button>)}</div>
-      <div className="tw"><table className="tbl big">
+        : <>{view === 'charts' && <button aria-pressed={!prod} onClick={() => setProd('')}>Все товары</button>}{ids.map(id => <button key={id} aria-pressed={(view === 'charts' ? prod : pid) === id} onClick={() => setProd(id)}>{name(id)}</button>)}</>}</div>
+      {view === 'charts' ? charts() : <div className="tw"><table className="tbl big">
         <thead><tr><th>{view === 'metric' ? 'Товар' : 'Показатель'}</th><th className="num">Факт месяца</th><th className="num">Последние 7 дней</th><th className="num">Лучшая неделя</th><th className="num">Цель на месяц</th><th className="num">Отклонение</th><th className="num">Цель в неделю</th></tr></thead>
         <tbody>{lines.map(line)}</tbody>
-      </table></div>
+      </table></div>}
       <p className="note">Цели меняются прямо в таблице. Переходы и ДРР считаются сами: переходы = заказы WB ÷ конверсия в заказ ÷ конверсия в корзину, ДРР = реклама ÷ заказы. {mp === 'all' && 'Если поменять общую цель, она делится между WB и Ozon в прежней пропорции. '}Переходов и корзин по Ozon нет без Premium. Лучшая неделя выбирается за последние 12 полных недель, без недель, где данных слишком мало. Самовыкупы из заказов не вычитаются.</p>
     </>
   );
