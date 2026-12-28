@@ -1,0 +1,46 @@
+/* Доска в «Отчёте на созвон» */
+.bd-tools { margin-bottom: 10px; }
+.bd-box { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--card) radial-gradient(var(--line) 1.2px, transparent 1.3px) 0 0 / 22px 22px; }
+.bd-box.over { outline: 3px dashed var(--em); outline-offset: -6px; }
+.bd-in { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.bd-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 16px; text-align: center; color: var(--mut); pointer-events: none; }
+.bd-i { position: absolute; border-radius: 12px; box-shadow: 0 2px 10px #0002; }
+.bd-i.photo { background: var(--bg); }
+.bd-i img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 12px; touch-action: none; user-select: none; }
+.bd .c-yellow { background: light-dark(#fff3b8, #574a12); }
+.bd .c-green { background: light-dark(#cdf5de, #12503a); }
+.bd .c-blue { background: light-dark(#d9e6ff, #223f6e); }
+.bd .c-pink { background: light-dark(#ffdce6, #64283c); }
+.bd .c-plain { background: var(--bg); }
+.bd-i.photo { background: var(--bg); }
+.bd-i textarea, .bd-text { position: absolute; inset: 32px 0 0; width: 100%; height: calc(100% - 32px); padding: 4px 14px 14px; border: 0; background: none; color: var(--ink); font: 18px/1.45 "Manrope", system-ui, sans-serif; resize: none; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bd-text { inset: 0; height: 100%; padding-top: 14px; }
+.bd-i textarea:focus-visible { outline: 0; }
+.bd-i.text:focus-within { box-shadow: 0 0 0 2px var(--em); }
+.bd-bar { position: absolute; left: 0; right: 0; top: 0; height: 32px; display: flex; align-items: center; gap: 6px; padding: 0 6px 0 12px; cursor: grab; touch-action: none; }
+.bd-bar:active { cursor: grabbing; }
+.bd-bar span { flex: 1; }
+.bd-bar button { min-height: 26px; padding: 0 8px; border-radius: 8px; font-size: 14px; }
+.bd-bar .bd-c { width: 18px; min-height: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1px solid #0003; }
+.bd-bar .bd-c[aria-pressed=true] { border: 2px solid var(--ink); }
+.bd-bar .bd-x { width: 26px; padding: 0; font-size: 18px; line-height: 1; }
+.bd-bar .bd-del { background: var(--warn); border-color: var(--warn); color: var(--bg); }
+.bd-i.photo .bd-bar { left: auto; padding: 0 6px; }
+.bd-size { position: absolute; right: 0; bottom: 0; width: 24px; height: 24px; cursor: nwse-resize; touch-action: none; }
+.bd-size::after { content: ""; position: absolute; right: 6px; bottom: 6px; width: 9px; height: 9px; border: solid var(--mut); border-width: 0 2px 2px 0; }
+@media (hover: hover) {
+  .bd-bar button, .bd-size { opacity: 0; }
+  .bd-i:hover :is(.bd-bar button, .bd-size), .bd-i:focus-within :is(.bd-bar button, .bd-size) { opacity: 1; }
+}
+.bd-zoom { position: fixed; inset: 0; z-index: 1000; background: #000c; display: grid; place-items: center; padding: 20px; cursor: zoom-out; }
+.bd-zoom img { max-width: 100%; max-height: calc(100vh - 40px); object-fit: contain; }
+.bd-zoom button { position: absolute; top: 16px; right: 16px; }
+@media (max-width: 600px) {
+  .bd-box { height: auto !important; min-height: 160px; }
+  .bd-in { position: static; transform: none !important; width: 100% !important; height: auto !important; display: grid; gap: 12px; padding: 12px; }
+  .bd-i { position: relative; left: 0 !important; top: 0 !important; width: 100% !important; }
+  .bd-i.photo { height: auto !important; }
+  .bd-i img { height: auto; touch-action: auto; }
+  .bd-size { display: none; }
+  .bd-i.text .bd-bar { cursor: default; touch-action: auto; }
+}
