@@ -3,6 +3,7 @@ import { CallCtx, EditForm, Sec, plain, type Cell, type Edit } from '../componen
 import { WeekCreators, WeekFinance } from '../components/WeekFinance';
 import WeekPromo, { sumPromo, usePromo, withEdits } from '../components/WeekPromo';
 import History from '../components/History';
+import Board from '../components/Board';
 import ExtForm from '../components/ExtForm';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { db, msg } from '../db';
@@ -210,6 +211,8 @@ export default function CallReport() {
       <Sec id="s.history" title="История: что меняли и как шли заказы"><History /></Sec>
 
       {cur?.next_plan && <><h3 className="sec">План на следующую неделю</h3><ul className="call-plan">{cur.next_plan.split('\n').filter(x => x.trim()).map((x, i) => <li key={i}>{x}</li>)}</ul></>}
+
+      <Sec id="s.board" title="Доска"><Board key={week} week={week} editable={editable} /></Sec>
     </CallCtx.Provider>
   );
 }
