@@ -443,3 +443,14 @@ h3.ce-off, tr.ce-off td { opacity: .45; }
 .ab-m .ab-new { background: light-dark(#ffefb8, #4a3a08); }
 .ab-m th.ab-new { background: light-dark(#ffd95a, #6b5310); }
 .ab-m th.ab-new small { color: inherit; }
+
+/* КИЗы */
+.kiz-tiles .tile { text-align: left; border: 1px solid transparent; min-height: 0; }
+.kiz-tiles .tile[aria-pressed="true"] { border-color: var(--em); }
+.kiz-bar { margin: 18px 0 10px; }
+.kiz-act { margin-bottom: 10px; }
+.kiz-docs { display: grid; gap: 10px; }
+.kiz-docs .tw { margin-top: 10px; }
+.pick { display: grid; gap: 8px; margin: 10px 0; }
+.tbl td.cis { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+.tbl td input[type="checkbox"] { min-height: 0; width: 20px; height: 20px; }
