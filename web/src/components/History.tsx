@@ -10,6 +10,7 @@ interface Act { id: string; date: string; text: string; product: string }
 const KEY = 'history_events', START = '2026-11-01';
 const dm = (d: string) => d.slice(8, 10) + '.' + d.slice(5, 7);
 const T = 58, H = 316, B = 288, L = 34, HEAD = 34;
+const AD = 0.15; // Реклама в марже: 15% от цены
 // Названия товаров в листе «Юнит-экономика» короче, чем в CRM, поэтому ищем по началу слова
 const UNIT: Record<string, string> = { inositol: 'инозитол', collagen: 'коллаген', magncomplex: 'магний', multivitamin: 'мультивитамин', giftboxshe: 'набор she', chrompicolinat: 'пиколинат', probioticprebiotic: 'пробиотик', chlorophyll: 'хлорофилл' };
 
@@ -100,9 +101,9 @@ export default function History() {
   const at = days.indexOf(cur) >= 0 ? days.indexOf(cur) : best;
   const ps = prices.filter((p): p is number => p != null), lo = Math.min(...ps), hi = Math.max(...ps);
   const shade = (p: number) => 0.06 + 0.2 * (hi > lo ? (p - lo) / (hi - lo) : 0.4);
-  // Маржа до рекламы и налога при этой цене, формула и ставки те же, что в «Юнит-экономике»
+  // Маржа после рекламы (AD), до налога, при этой цене. Формула и ставки те же, что в «Юнит-экономике»
   const rate = priced && UNIT[priced] ? unit.find(r => r.mp === priceMp && r.name.toLowerCase().startsWith(UNIT[priced])) : undefined;
-  const marginAt = (p: number | null) => (rate && rate.cost > 0 && p ? calc({ ...rate, price: p }, 0, 0).marginPre : null);
+  const marginAt = (p: number | null) => (rate && rate.cost > 0 && p ? calc({ ...rate, price: p, drr: AD }, 0, 0).margin : null);
   const every = Math.ceil(46 / slot);
   const pick = (e: React.PointerEvent<HTMLDivElement>) => {
     const i = Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left - L) / slot);
@@ -150,7 +151,7 @@ export default function History() {
 
       <div className="hist-leg"><span><i style={{ background: '#00a86b' }} />Заказы, ₽</span><span><i style={{ background: '#f47230' }} />Реклама, ₽</span>
         <span><i style={{ background: '#2563eb40' }} />Фон: {avg ? `средняя цена, ${avg.ids.map(name).join(', ')}` : `цена «${name(priced)}»`}, {priceMp} в кабинете (без СПП)</span>
-        {rate && <span><b style={{ color: '#15803d' }}>%</b> под ценой: маржа до рекламы и налога</span>}</div>
+        {rate && <span><b style={{ color: '#15803d' }}>%</b> под ценой: маржа с учётом рекламы {pctOr(AD)}, до налога</span>}</div>
       <div ref={box} className="hist-box" onPointerMove={pick} onPointerDown={pick}>
         <svg width={W} height={H} role="img" aria-label={`Заказы и реклама по дням с ${dm(start)} по ${dm(end)}. Лучший день ${dm(days[best])}, ${rub(amount[best])}`}>
           {zs.map(z => { const zx = L + z.a * slot, zw = (z.b - z.a + 1) * slot, t = (z.move ? 'до ' : '') + int(z.to), m = marginAt(z.to);
@@ -176,7 +177,7 @@ export default function History() {
         {editable && <button className="hist-ed" onClick={() => { setErr(''); setForm(a); }}>Изменить</button>}</li>)}</ol>}
       {start < adFrom && <p className="note">Расходы на рекламу в CRM есть с {dm(adFrom)}. Раньше реклама тоже шла, но на графике её нет (оранжевый пунктир под датами без данных).</p>}
       {mp !== 'WB' && need > START && span === 'all' && <p className="note">Заказы Ozon в CRM собираются с {dm(need)}, поэтому график начинается с этой даты.</p>}
-      <p className="note">Заказы по дате заказа, без отменённых. В ноябре внутри есть самовыкупы. Цена взята из заказов, самая высокая за день.{rate && ' Маржа посчитана от цены в кабинете по сегодняшним ставкам из «Юнит-экономики»: минус себестоимость, комиссия и логистика, до рекламы и налога.'}</p>
+      <p className="note">Заказы по дате заказа, без отменённых. В ноябре внутри есть самовыкупы. Цена взята из заказов, самая высокая за день.{rate && ' Маржа посчитана от цены в кабинете по сегодняшним ставкам из «Юнит-экономики»: минус себестоимость, комиссия, логистика и реклама 15% от цены. Налог не вычтен.'}</p>
     </div>
   );
 }
