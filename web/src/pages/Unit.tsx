@@ -4,7 +4,7 @@ import { rub } from '../reports';
 
 // Юнит-экономика: ставки берем из листа «Юнит-экономика» Google таблицы, цену и ДРР можно менять здесь, все пересчитывается сразу.
 // Свои цены хранятся в этом браузере, кнопка «Как в таблице» возвращает исходные.
-type Row = { name: string; mp: string; price: number; cost: number; comm: number; acq: number; log: number; other: number; drr: number };
+export type Row = { name: string; mp: string; price: number; cost: number; comm: number; acq: number; log: number; other: number; drr: number };
 const KEY = 'soww-unit-edits';
 const num = (s: string | undefined) => {
   const t = String(s ?? '').replace(/\s|\u00a0|₽/g, '').replace('−', '-').replace(',', '.');
@@ -13,7 +13,7 @@ const num = (s: string | undefined) => {
 };
 const pc = (n: number | null, d = 1) => n == null || !Number.isFinite(n) ? '—' : (n * 100).toFixed(d).replace('.', ',') + '%';
 
-function parse(rows: string[][]) {
+export function parse(rows: string[][]) {
   const txt = (r: string[]) => r.map(c => String(c).trim());
   const param = (label: string) => { const r = rows.find(r => txt(r).some(c => c.startsWith(label))); const v = r ? txt(r).filter(Boolean) : []; return v.length > 1 ? num(v[v.length - 1]) : 0; };
   const head = rows.map(txt).find(r => r.includes('Цена, ₽') && r.includes('Себестоимость, ₽')) ?? [];
@@ -34,7 +34,7 @@ function parse(rows: string[][]) {
   return { list, target: param('Целевая маржа'), tax: param('Налог УСН') };
 }
 
-function calc(r: Row, tax: number, target: number) {
+export function calc(r: Row, tax: number, target: number) {
   const k = 1 - r.comm - r.acq - r.other - r.drr;
   const fixed = r.cost + r.log;
   const pre = r.price * k - fixed;
