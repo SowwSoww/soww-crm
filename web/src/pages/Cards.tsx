@@ -59,6 +59,7 @@ function AB({ products, funnel, edit, name, setErr }: { products: Product[]; fun
   const [waves, setWaves] = useState<Wave[] | null>(null);
   const [covers, setCovers] = useState<Cover[]>([]);
   const [busy, setBusy] = useState('');
+  const [mp, setMp] = useState<'' | 'WB' | 'Ozon'>(''); // площадка, по которой считаем CTR: пусто это WB и Ozon вместе
   const [zoom, setZoom] = useState<{ w: Wave; pid: string } | null>(null);
   const load = async () => {
     const [w, c] = await Promise.all([db.from('cover_waves').select('*').order('date_from'), db.from('cover_tests').select('id,wave_id,product_id,photo').not('wave_id', 'is', null)]);
@@ -94,8 +95,8 @@ function AB({ products, funnel, edit, name, setErr }: { products: Product[]; fun
       await load();
     } catch (e) { setErr(msg(e)); } finally { setBusy(''); }
   };
-  const ctr = (a: string, b: string, pid?: string, mp?: string) => {
-    const t = fnTotal(funnel, r => (!pid || r.product_id === pid) && r.d >= a && r.d <= b && (!mp || r.mp === mp));
+  const ctr = (a: string, b: string, pid?: string, m: string = mp) => {
+    const t = fnTotal(funnel, r => (!pid || r.product_id === pid) && r.d >= a && r.d <= b && (!m || r.mp === m));
     return { v: t.adCtr, n: t.ad_views };
   };
   if (!waves) return <p className="mut">Загрузка…</p>;
@@ -111,13 +112,15 @@ function AB({ products, funnel, edit, name, setErr }: { products: Product[]; fun
     if (x.future) return <div className="ab-st mut">с {dm(x.w.date_from)}</div>;
     const all = ctr(x.w.date_from, x.to, pid), wb = ctr(x.w.date_from, x.to, pid, 'WB'), oz = ctr(x.w.date_from, x.to, pid, 'Ozon');
     const pv = i > 0 && !per[i - 1].future ? ctr(per[i - 1].w.date_from, per[i - 1].to, pid).v : null;
-    return <div className="ab-st"><b>{pctOr(all.v, 1)}</b>{dlt(all.v, pv)}{all.n > 0 && all.n < 500 && <i className="ab-few">мало</i>}<small>WB {pctOr(wb.v, 1)} · Oz {pctOr(oz.v, 1)}</small></div>;
+    return <div className="ab-st"><b>{pctOr(all.v, 1)}</b>{dlt(all.v, pv)}{all.n > 0 && all.n < 500 && <i className="ab-few">мало</i>}{!mp && <small>WB {pctOr(wb.v, 1)} · Oz {pctOr(oz.v, 1)}</small>}</div>;
   };
 
   return (
     <>
-      <p className="mut">Столбец на стиль обложек: ставишь даты «с» и «по», когда стиль стоял на всех товарах, и вставляешь фото в ячейки: кликни пустую ячейку и нажми Ctrl+V, или дважды кликни и выбери файл. Клик по фото открывает его крупно, там же его можно заменить. Если «по» пустое, стиль считается до начала следующего стиля или по вчера. CTR рекламы считается сам за этот период. Процент рядом это разница с предыдущим стилем.</p>
-      {edit && <button className="cta" onClick={addWave}>+ Новый стиль</button>}
+      <div className="row" style={{ marginBottom: 12 }}>
+        <div className="seg">{([['', 'Все'], ['WB', 'WB'], ['Ozon', 'Ozon']] as const).map(([v, t]) => <button key={t} aria-pressed={mp === v} onClick={() => setMp(v)}>{t}</button>)}</div>
+        {edit && <button className="cta" onClick={addWave}>+ Новый стиль</button>}
+      </div>
       {!waves.length ? <div className="card empty"><p className="mut">Стилей пока нет.</p></div> : (
         <div className="tw"><table className="tbl ab-t">
           <thead><tr><th>Товар</th>{per.map(x => (
@@ -156,11 +159,11 @@ function AB({ products, funnel, edit, name, setErr }: { products: Product[]; fun
           <img src={zoomPhoto} alt={'Обложка ' + name(zoom.pid)} />
         </dialog>
       )}
-      <p className="note">CTR рекламы = клики ÷ показы рекламы. Крупно общий по WB и Ozon, ниже отдельно. «Мало» значит меньше 500 показов, вывод может быть случайным.</p>
+      <p className="note">CTR рекламы = клики ÷ показы рекламы. {mp ? `Сейчас только ${mp}.` : 'Крупно общий по WB и Ozon, ниже отдельно.'} «Мало» значит меньше 500 показов, вывод может быть случайным.</p>
       {waves.length > 0 && (
         // Мини-таблица для скриншота: фото, общий CTR и даты; самый новый стиль подсвечен
         <div className="ab-mw"><table className="ab-m">
-          <thead><tr><th>CTR обложек</th>{per.map((x, i) => (
+          <thead><tr><th>CTR обложек{mp && `, ${mp}`}</th>{per.map((x, i) => (
             <th key={x.w.id} className={i === per.length - 1 ? 'ab-new' : undefined}>
               <span title={x.w.name}>{x.w.name}</span>
               <small>{x.future ? (x.w.date_to ? `${dm(x.w.date_from)}–${dm(x.w.date_to)}` : `с ${dm(x.w.date_from)}`) : `${dm(x.w.date_from)}–${dm(x.to)}`}</small>
