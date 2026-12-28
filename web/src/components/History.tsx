@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { db, msg } from '../db';
 import { useSession } from '../session';
 import { addDays, int, loadFunnel, loadProducts, loadSales, mskToday, pctOr, rub, type Fn, type Product, type Sale } from '../reports';
-import { loadPrices, priceByDay, zones, type Order } from '../history';
+import { avgPriceByDay, loadPrices, priceByDay, zones, type Order } from '../history';
 
 // История: заказы и реклама по дням, фоном цена товара, флажками действия. Всё на одной шкале в рублях.
 interface Act { id: string; date: string; text: string; product: string }
@@ -68,7 +68,15 @@ export default function History() {
   // Расходы на рекламу в CRM тоже собираются не с первого дня: до этой даты показываем «нет данных», а не ноль
   const adOf = (m: string) => funnel.filter(r => r.mp === m && r.ad_spend > 0).reduce((a, r) => (r.d < a ? r.d : a), end);
   const adFrom = mp === 'all' ? [adOf('WB'), adOf('Ozon')].sort()[1] : adOf(mp);
-  const prices = useMemo(() => priceByDay(orders, days), [orders, days]);
+  // Среднюю считаем с начала истории, чтобы на «30 дней» набор товаров был тем же
+  const base = [START, need].sort()[1];
+  const avg = useMemo(() => {
+    if (priced) return null;
+    const all: string[] = []; for (let d = base; d <= end; d = addDays(d, 1)) all.push(d);
+    const r = avgPriceByDay(orders, all);
+    return { ids: r.ids, prices: r.prices.slice(-days.length) };
+  }, [priced, orders, base, end, days]);
+  const prices = useMemo(() => avg ? avg.prices : priceByDay(orders, days), [avg, orders, days]);
   const zs = useMemo(() => zones(prices), [prices]);
   const name = (id: string) => products.find(p => p.id === id)?.name ?? id;
   const shown = acts.filter(a => a.date >= start && a.date <= end && (!a.product || !focus || a.product === focus));
@@ -117,7 +125,7 @@ export default function History() {
         <div className="seg">{([['30', '30 дней'], ['all', 'С 1 ноября']] as const).map(([v, t]) => <button key={v} aria-pressed={span === v} onClick={() => setSpan(v)}>{t}</button>)}</div>
         <select value={mp} onChange={e => setMp(e.target.value as 'all')} aria-label="Маркетплейс"><option value="WB">WB</option><option value="Ozon">Ozon</option><option value="all">WB + Ozon</option></select>
         <select value={focus} onChange={e => setFocus(e.target.value)} aria-label="Заказы по товару"><option value="">Заказы: все товары</option>{active.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-        {!focus && <select value={priceOf} onChange={e => setPriceOf(e.target.value)} aria-label="Цена на фоне">{active.map(p => <option key={p.id} value={p.id}>Цена на фоне: {p.name}</option>)}</select>}
+        {!focus && <select value={priceOf} onChange={e => setPriceOf(e.target.value)} aria-label="Цена на фоне"><option value="">Цена на фоне: все товары</option>{active.map(p => <option key={p.id} value={p.id}>Цена на фоне: {p.name}</option>)}</select>}
         {editable && !form && <button className="cta" onClick={() => { setErr(''); setForm({ id: crypto.randomUUID(), date: days[at] ?? end, text: '', product: focus }); }}>+ Действие</button>}
       </div>
       {err && <p className="err">{err}</p>}
@@ -130,7 +138,7 @@ export default function History() {
       </form>}
 
       <div className="hist-leg"><span><i style={{ background: '#00a86b' }} />Заказы, ₽</span><span><i style={{ background: '#f47230' }} />Реклама, ₽</span>
-        <span><i style={{ background: '#2563eb40' }} />Фон: цена «{name(priced)}», {priceMp} в кабинете (без СПП)</span></div>
+        <span><i style={{ background: '#2563eb40' }} />Фон: {avg ? `средняя цена, ${avg.ids.map(name).join(', ')}` : `цена «${name(priced)}»`}, {priceMp} в кабинете (без СПП)</span></div>
       <div ref={box} className="hist-box" onPointerMove={pick} onPointerDown={pick}>
         <svg width={W} height={H} role="img" aria-label={`Заказы и реклама по дням с ${dm(start)} по ${dm(end)}. Лучший день ${dm(days[best])}, ${rub(amount[best])}`}>
           {zs.map(z => { const zx = L + z.a * slot, zw = (z.b - z.a + 1) * slot, t = (z.move ? 'до ' : '') + int(z.to);
@@ -149,7 +157,7 @@ export default function History() {
         </svg>
       </div>
       <div className="hist-now"><b>{dm(days[at])}</b><span>заказы {rub(amount[at])}, {int(qty[at])} шт</span><span>реклама {days[at] < adFrom ? 'нет данных' : rub(ads[at])}</span>
-        <span>ДРР {amount[at] && days[at] >= adFrom ? pctOr(ads[at] / amount[at], 1) : '—'}</span><span>цена {prices[at] == null ? 'нет данных' : rub(prices[at]!)}</span></div>
+        <span>ДРР {amount[at] && days[at] >= adFrom ? pctOr(ads[at] / amount[at], 1) : '—'}</span><span>{avg ? 'средняя цена' : 'цена'} {prices[at] == null ? 'нет данных' : rub(prices[at]!)}</span></div>
       {shown.length > 0 && <ol className="hist-acts">{shown.map((a, k) => <li key={a.id}><button className={a.date === days[at] ? 'on' : ''} onClick={() => setCur(a.date)}><i>{k + 1}</i><em>{dm(a.date)}</em><span>{a.text}{a.product ? <small> {name(a.product)}</small> : null}</span></button>
         {editable && <button className="hist-ed" onClick={() => { setErr(''); setForm(a); }}>Изменить</button>}</li>)}</ol>}
       {start < adFrom && <p className="note">Расходы на рекламу в CRM есть с {dm(adFrom)}. Раньше реклама тоже шла, но на графике её нет (оранжевый пунктир под датами без данных).</p>}
