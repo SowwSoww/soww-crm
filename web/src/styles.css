@@ -454,3 +454,23 @@ h3.ce-off, tr.ce-off td { opacity: .45; }
 .pick { display: grid; gap: 8px; margin: 10px 0; }
 .tbl td.cis { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
 .tbl td input[type="checkbox"] { min-height: 0; width: 20px; height: 20px; }
+
+/* История: заказы, реклама, цена и действия на одном графике */
+.hist { display: grid; gap: 10px; }
+.hist-form { display: grid; gap: 10px; grid-template-columns: 160px 1fr 200px; align-items: end; }
+.hist-form label { display: grid; gap: 4px; font-size: 13px; }
+.hist-form .row { grid-column: 1 / -1; }
+.hist-leg, .hist-now { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; }
+.hist-leg i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+.hist-box { min-width: 0; overflow: hidden; touch-action: pan-y; }
+.hist-box svg { display: block; }
+.hist-n { fill: #fff; font-size: 11px; font-weight: 700; }
+.hist-acts { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.hist-acts li { display: flex; gap: 6px; }
+.hist-acts li > button:first-child { flex: 1; display: flex; gap: 10px; align-items: center; text-align: left; min-height: 38px; font-size: 14px; padding: 6px 10px; }
+.hist-acts button.on { border-color: #2563eb; }
+.hist-acts i { flex: none; width: 20px; height: 20px; line-height: 20px; border-radius: 50%; background: #2563eb; color: #fff; text-align: center; font-size: 11px; font-style: normal; font-weight: 700; }
+.hist-acts em { flex: none; font-style: normal; color: var(--mut); }
+.hist-acts small { color: var(--mut); }
+.hist-ed { font-size: 13px; }
+@media (max-width: 700px) { .hist-form { grid-template-columns: 1fr; } }
